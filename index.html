@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="라이브 통역">
+<meta name="theme-color" content="#0f1115">
+<title>라이브 통역</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* VOICE: 귀에 꽂고 쓰는 도구. 조용하고 큼직하게
+   IDEA: 동시통역 부스의 자막 모니터 — 원문은 작게, 번역은 크게
+   PICTURE: 대화 자막 자체가 화면의 중심, 아래에 큰 원형 시작 버튼
+   COLOUR: 밤 화면 #0f1115 / 낮 흰색, 주 #3d6bff, 듣는 중 코랄 #ff5a4e, 보조 민트 #18b38a
+   TYPE: Pretendard / LAYOUT: 640px 한 칸, 위 탭, 아래 고정 조작부 */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#0f1115);--card:light-dark(#ffffff,#181b21);--ink:light-dark(#12151a,#eef1f6);--mute:light-dark(#6a7280,#8e97a5);--line:light-dark(#e3e6eb,#262a33);--main:#3d6bff;--live:#ff5a4e;--mint:#18b38a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.hide{display:none!important}
+.app{max-width:640px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
+h1 small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:3px;letter-spacing:0}
+.gear{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.tabs button{min-height:44px;border:0;border-radius:10px;background:transparent;font-weight:700;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--main);color:#fff}
+</style>
+<header>
+  <div class="top">
+    <h1>라이브 통역<small id="sub">iPhone + AirPods · Gemini 4 Live</small></h1>
+    <button class="gear" id="gear" aria-label="설정">⚙︎</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="talk" aria-selected="true">대면 통역</button>
+    <button role="tab" data-tab="cast" aria-selected="false">방송 번역</button>
+    <button role="tab" data-tab="chat" aria-selected="false">Gemini Live</button>
+  </div>
+</header>
+
+<style>
+main{flex:1;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.opts label{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+select,input[type=text],input[type=password],textarea{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px}
+.opts select{min-width:0;flex:1}
+.swap{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card)}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--main)}
+.log{flex:1;display:flex;flex-direction:column;gap:10px;min-height:42dvh;padding-bottom:8px}
+.empty{color:var(--mute);text-align:center;padding:36px 16px;border:1px dashed var(--line);border-radius:16px;font-size:15px}
+.msg{padding:10px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);max-width:92%}
+.msg .src{font-size:13px;color:var(--mute)}
+.msg .out{font-size:19px;font-weight:600;margin-top:2px}
+.msg.left{align-self:flex-start}
+.msg.right{align-self:flex-end;text-align:right;background:color-mix(in srgb,var(--main) 14%,var(--card));border-color:transparent}
+.msg.right .out{font-size:23px;font-weight:800}
+.msg.cap .out{font-size:21px}
+.msg.user{align-self:flex-end;background:color-mix(in srgb,var(--main) 14%,var(--card));border-color:transparent}
+.msg.ai{align-self:flex-start}
+.msg.live{border-color:var(--main)}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:var(--mute);margin-bottom:2px}
+</style>
+<main>
+  <section id="talk" class="pane">
+    <div class="opts">
+      <select id="talkMe" aria-label="내 언어"></select>
+      <button class="swap" id="swap" aria-label="언어 바꾸기">⇄</button>
+      <select id="talkOther" aria-label="상대 언어"></select>
+    </div>
+    <label class="check"><input type="checkbox" id="talkSpeakOther"> 상대 언어 번역도 소리로 듣기</label>
+    <div class="log" id="talkLog"><div class="empty">말하는 차례를 누를 필요가 없습니다. 상대 말은 <b>내 언어로 AirPods에</b> 들리고, 내 말의 번역은 <b>화면에 크게</b> 뜹니다. 큰 글자를 누르면 상대에게 보여주기 화면이 됩니다.</div></div>
+  </section>
+
+  <section id="cast" class="pane hide">
+    <div class="opts">
+      <label for="castTo">번역 언어</label>
+      <select id="castTo"></select>
+    </div>
+    <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 원래 언어는 자동으로 알아내고, 번역은 AirPods로 들리며 자막이 쌓입니다.</div></div>
+  </section>
+
+  <section id="chat" class="pane hide">
+    <label class="check"><input type="checkbox" id="chatSearch"> 구글 검색으로 최신 정보 찾기</label>
+    <div class="log" id="chatLog"><div class="empty">시작을 누르고 그냥 말하세요. 말하는 도중에 끼어들어도 됩니다.</div></div>
+  </section>
+</main>
+
+<style>
+.dock{position:sticky;bottom:0;background:linear-gradient(to bottom,transparent,var(--bg) 18px);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.status{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);min-height:22px;margin-bottom:10px}
+.meter{flex:none;width:80px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--mint);transition:width .1s linear}
+.status.err{color:var(--live)}
+.ctl{display:flex;align-items:center;gap:10px}
+.go{flex:none;width:72px;height:72px;border-radius:50%;border:0;background:var(--main);color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 18px color-mix(in srgb,var(--main) 40%,transparent)}
+.go.on{background:var(--live);box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 50%,transparent);animation:ring 1.6s infinite}
+@keyframes ring{70%{box-shadow:0 0 0 14px transparent}}
+.ctl textarea{flex:1;resize:none;height:48px}
+.send{flex:none;min-width:60px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700}
+.credit{text-align:center;font-size:12px;color:var(--mute);margin-top:10px}
+</style>
+<div class="dock">
+  <div class="status" id="status"><span class="meter"><i id="lvl"></i></span><span id="statusText">대기 중</span></div>
+  <div class="ctl">
+    <button class="go" id="go" aria-label="시작">시작</button>
+    <textarea id="chatText" class="hide" rows="1" placeholder="글로 물어보기"></textarea>
+    <button class="send hide" id="chatSend">보내기</button>
+    <div id="hint" style="font-size:13px;color:var(--mute)">AirPods를 연결하고 화면을 켜 둔 채 사용하세요.</div>
+  </div>
+  <div class="credit">Code &amp; Design by 전영배(mcjyb@cne.go.kr)</div>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.panel{width:100%;max-width:640px;max-height:90dvh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:14px}
+.panel h2{font-size:20px;margin:0}
+.panel label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.panel .sub{font-weight:400;font-size:13px;color:var(--mute)}
+.panel .row{display:flex;gap:8px}
+.panel .row > *{flex:1}
+.btn{min-height:44px;border-radius:12px;border:0;background:var(--main);color:#fff;font-weight:700}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.big{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:32px 24px;text-align:center}
+.big p{font-size:clamp(32px,10vw,60px);line-height:1.25;font-weight:800;margin:0;text-wrap:balance}
+.big small{color:var(--mute);margin-top:24px;font-size:15px}
+</style>
+<div class="sheet hide" id="sheet" role="dialog" aria-label="설정">
+  <div class="panel">
+    <h2>설정</h2>
+    <label>Gemini API 키<span class="sub">aistudio.google.com에서 발급. 이 iPhone 브라우저에만 저장됩니다.</span>
+      <input type="password" id="key" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <label>마이크<span class="sub">상대·방송 소리는 iPhone 마이크가 더 잘 잡습니다. 목록은 시작을 한 번 누른 뒤 채워집니다.</span>
+      <select id="mic"><option value="">기본 (AirPods 연결 시 AirPods)</option></select></label>
+    <label>대화 목소리
+      <select id="voice"><option>Kore</option><option>Aoede</option><option>Leda</option><option>Zephyr</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Orus</option></select></label>
+    <div class="row">
+      <label>통역 모델<input type="text" id="mTr" autocapitalize="off" spellcheck="false"></label>
+      <label>대화 모델<input type="text" id="mChat" autocapitalize="off" spellcheck="false"></label>
+    </div>
+    <div class="row">
+      <button class="btn ghost" id="resetModels">모델 기본값</button>
+      <button class="btn" id="closeSheet">닫기</button>
+    </div>
+  </div>
+</div>
+<div class="big hide" id="big" role="dialog" aria-label="상대에게 보여주기"><p id="bigText"></p><small>화면을 누르면 닫힙니다</small></div>
+
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+const DEF = { mTr: 'gemini-4-live-translate', mChat: 'gemini-4-live' };
+const LANGS = [
+  ['ko-KR','한국어'],['ja-JP','일본어'],['en-US','영어'],['zh-Hans','중국어(간체)'],['zh-Hant','중국어(번체)'],
+  ['es-ES','스페인어'],['fr-FR','프랑스어'],['de-DE','독일어'],['it-IT','이탈리아어'],['pt-BR','포르투갈어'],
+  ['ru-RU','러시아어'],['vi-VN','베트남어'],['th-TH','태국어'],['id-ID','인도네시아어'],['tr-TR','튀르키예어'],['ar-EG','아랍어']
+];
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('lt.' + k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('lt.' + k, JSON.stringify(v)); }catch(e){} }
+};
+const S = {
+  key: store.get('key', ''), mic: store.get('mic', ''), voice: store.get('voice', 'Kore'),
+  mTr: store.get('mTr', DEF.mTr), mChat: store.get('mChat', DEF.mChat),
+  me: store.get('me', 'ko-KR'), other: store.get('other', 'ja-JP'), castTo: store.get('castTo', 'ko-KR'),
+  speakOther: store.get('speakOther', false), search: store.get('search', false)
+};
+const st = { tab: 'talk', running: false, sessions: [], ctx: null, stream: null, node: null, sink: null, worklet: false, wake: null, gen: 0 };
+
+/* ---------- 오디오 ---------- */
+/* 마이크 캡처 처리기는 worklet.js (같은 폴더) */
+
+function b64FromBuf(buf){
+  const u = new Uint8Array(buf); let s = '';
+  for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function bufFromB64(b64){
+  const s = atob(b64); const u = new Uint8Array(s.length);
+  for(let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+}
+
+class Player {
+  constructor(ctx){ this.ctx = ctx; this.gain = ctx.createGain(); this.gain.connect(ctx.destination); this.next = 0; this.srcs = new Set(); this.muted = false; }
+  play(b64){
+    if(this.muted) return;
+    const u = bufFromB64(b64); const n = u.length >> 1; if(!n) return;
+    const dv = new DataView(u.buffer); const buf = this.ctx.createBuffer(1, n, 24000); const ch = buf.getChannelData(0);
+    for(let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
+    const s = this.ctx.createBufferSource(); s.buffer = buf; s.connect(this.gain);
+    const t = Math.max(this.ctx.currentTime + 0.04, this.next); s.start(t); this.next = t + buf.duration;
+    this.srcs.add(s); s.onended = () => this.srcs.delete(s);
+  }
+  stop(){ for(const s of this.srcs){ try{ s.stop(); }catch(e){} } this.srcs.clear(); this.next = 0; }
+}
+
+async function startMic(forBroadcast){
+  try{ if(navigator.audioSession) navigator.audioSession.type = 'play-and-record'; }catch(e){}
+  if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await st.ctx.resume();
+  const audio = { echoCancellation: true, noiseSuppression: !forBroadcast, autoGainControl: true };
+  if(S.mic) audio.deviceId = { exact: S.mic };
+  try{ st.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+  catch(e){
+    if(S.mic){ delete audio.deviceId; st.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    else throw e;
+  }
+  const onChunk = (pcm, lvl) => {
+    $('#lvl').style.width = Math.min(100, Math.round(lvl * 400)) + '%';
+    const b64 = b64FromBuf(pcm);
+    for(const s of st.sessions) s.sendAudio(b64);
+  };
+  const src = st.ctx.createMediaStreamSource(st.stream);
+  st.sink = st.ctx.createGain(); st.sink.gain.value = 0; st.sink.connect(st.ctx.destination);
+  try{
+    if(!st.worklet){ await st.ctx.audioWorklet.addModule('worklet.js'); st.worklet = true; }
+    st.node = new AudioWorkletNode(st.ctx, 'cap');
+    st.node.port.onmessage = e => onChunk(e.data.pcm, e.data.lvl);
+  }catch(e){
+    // 예비: 구형 방식 (AudioWorklet을 못 쓸 때)
+    st.node = st.ctx.createScriptProcessor(4096, 1, 1);
+    const r = st.ctx.sampleRate / 16000; let t = 0, out = new Int16Array(1600), n = 0, en = 0, c = 0;
+    st.node.onaudioprocess = ev => {
+      const x = ev.inputBuffer.getChannelData(0);
+      for(let i = 0; i < x.length; i++) en += x[i] * x[i]; c += x.length;
+      while(t < x.length){
+        out[n++] = Math.max(-32768, Math.min(32767, Math.round(x[Math.floor(t)] * 32767)));
+        if(n === out.length){ onChunk(out.buffer, Math.sqrt(en / c)); out = new Int16Array(1600); n = 0; en = 0; c = 0; }
+        t += r;
+      }
+      t -= x.length;
+    };
+  }
+  src.connect(st.node); st.node.connect(st.sink);
+  fillMics();
+}
+function stopMic(){
+  try{ st.node && st.node.disconnect(); }catch(e){}
+  try{ st.sink && st.sink.disconnect(); }catch(e){}
+  if(st.stream) st.stream.getTracks().forEach(t => t.stop());
+  st.stream = null; st.node = null; st.sink = null;
+  $('#lvl').style.width = '0';
+}
+async function fillMics(){
+  try{
+    const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const sel = $('#mic'); const keep = S.mic;
+    sel.replaceChildren(new Option('기본 (AirPods 연결 시 AirPods)', ''));
+    list.forEach((d, i) => sel.append(new Option(d.label || ('마이크 ' + (i + 1)), d.deviceId)));
+    sel.value = list.some(d => d.deviceId === keep) ? keep : '';
+  }catch(e){}
+}
+
+/* ---------- Gemini Live 세션 ---------- */
+class Live {
+  constructor(setup, h){ this.setup = setup; this.h = h; this.ws = null; this.ready = false; this.closing = false; this.retries = 0; }
+  open(){
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(WS + encodeURIComponent(S.key));
+      this.ws = ws; this.ready = false;
+      ws.onopen = () => ws.send(JSON.stringify({ setup: this.setup }));
+      ws.onmessage = async ev => {
+        let m; try{ m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); }catch(e){ return; }
+        if(m.setupComplete){ this.ready = true; this.retries = 0; resolve(); return; }
+        const sc = m.serverContent;
+        if(sc){
+          if(sc.interrupted && this.h.interrupted) this.h.interrupted();
+          for(const p of (sc.modelTurn && sc.modelTurn.parts) || []){
+            if(p.inlineData && p.inlineData.data && this.h.audio) this.h.audio(p.inlineData.data);
+          }
+          if(sc.inputTranscription && sc.inputTranscription.text && this.h.inText) this.h.inText(sc.inputTranscription.text);
+          if(sc.outputTranscription && sc.outputTranscription.text && this.h.outText) this.h.outText(sc.outputTranscription.text);
+          if(sc.turnComplete && this.h.turnEnd) this.h.turnEnd();
+        }
+      };
+      ws.onclose = ev => {
+        const wasReady = this.ready; this.ready = false;
+        const why = `연결 종료 (${ev.code}) ${ev.reason || ''}`.trim();
+        if(!wasReady){ reject(new Error(why)); return; }
+        if(!this.closing && st.running && this.retries < 3){
+          this.retries++; setStatus('연결이 끊겨 다시 연결 중…');
+          setTimeout(() => { if(st.running && !this.closing) this.open().then(() => setStatus(runningText())).catch(err => fail(err)); }, 800);
+        }else if(!this.closing && st.running){ fail(new Error(why)); }
+      };
+    });
+  }
+  sendAudio(b64){ if(this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } } })); }
+  sendText(t){ if(this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { text: t } })); }
+  close(){ this.closing = true; try{ this.ws && this.ws.close(); }catch(e){} }
+}
+
+function translateSetup(target){
+  return {
+    model: 'models/' + S.mTr,
+    generationConfig: { responseModalities: ['AUDIO'], translationConfig: { targetLanguageCode: target, echoTargetLanguage: false } },
+    inputAudioTranscription: {}, outputAudioTranscription: {}
+  };
+}
+function chatSetup(){
+  const lang = LANGS.find(l => l[0] === S.me);
+  const setup = {
+    model: 'models/' + S.mChat,
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: S.voice } } } },
+    systemInstruction: { parts: [{ text: `당신은 이어폰으로 대화하는 사용자의 음성 비서입니다. 사용자가 쓰는 언어로, 기본은 ${lang ? lang[1] : '한국어'}로 답하세요. 귀로 듣기 좋게 짧고 자연스러운 구어체로, 핵심부터 말하세요.` }] },
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+    contextWindowCompression: { slidingWindow: {} }
+  };
+  if(S.search) setup.tools = [{ googleSearch: {} }];
+  return setup;
+}
+
+/* ---------- 자막 ---------- */
+class Feed {
+  constructor(box, opts){ this.box = box; this.o = opts; this.items = []; this.cur = null; this.pending = ''; this.timer = null; }
+  el(item){
+    const d = document.createElement('div'); d.className = 'msg ' + item.cls;
+    if(item.tag){ const t = document.createElement('div'); t.className = 'tag'; t.textContent = item.tag; d.append(t); }
+    if(item.src != null){ const s = document.createElement('div'); s.className = 'src'; s.textContent = item.src; d.append(s); }
+    const o = document.createElement('div'); o.className = 'out'; o.textContent = item.out; d.append(o);
+    if(item.onTap) d.addEventListener('click', () => item.onTap(item.out));
+    return d;
+  }
+  render(){
+    if(!this.items.length) return;
+    if(this.box.querySelector('.empty')) this.box.replaceChildren();
+    const last = this.items[this.items.length - 1];
+    if(last.node && last.node.isConnected){ const n = this.el(last); n.classList.toggle('live', last === this.cur); last.node.replaceWith(n); last.node = n; }
+    else { last.node = this.el(last); this.box.append(last.node); }
+    while(this.items.length > 120){ const x = this.items.shift(); x.node && x.node.remove(); }
+    last.node.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }
+  addSrc(t){ this.pending += t; if(this.pending.length > 400) this.pending = this.pending.slice(-400); }
+  clearSrc(){ this.pending = ''; }
+  addOut(t){
+    if(!this.cur){
+      this.cur = { cls: this.o.cls, tag: this.o.tag, src: this.o.showSrc ? this.pending.trim() : null, out: '', onTap: this.o.onTap };
+      this.pending = ''; this.items.push(this.cur);
+    }
+    this.cur.out += t; this.render();
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.end(), 1800);
+  }
+  end(){ clearTimeout(this.timer); if(this.cur){ const c = this.cur; this.cur = null; this.items[this.items.length - 1] === c && this.render(); } }
+  reset(){ this.items = []; this.cur = null; this.pending = ''; }
+}
+
+const langName = code => (LANGS.find(l => l[0] === code) || [code, code])[1];
+function showBig(t){ $('#bigText').textContent = t; $('#big').classList.remove('hide'); }
+
+/* ---------- 모드 시작 ---------- */
+async function startTalk(){
+  const pMe = new Player(st.ctx), pOther = new Player(st.ctx);
+  pOther.muted = !S.speakOther;
+  const toMe = new Feed($('#talkLog'), { cls: 'left', tag: '상대 → ' + langName(S.me), showSrc: true });
+  const toOther = new Feed($('#talkLog'), { cls: 'right', tag: '나 → ' + langName(S.other), showSrc: true, onTap: showBig });
+  const a = new Live(translateSetup(S.me), {
+    audio: b => pMe.play(b), inText: t => toMe.addSrc(t),
+    outText: t => { toOther.clearSrc(); toMe.addOut(t); }, turnEnd: () => toMe.end()
+  });
+  const b = new Live(translateSetup(S.other), {
+    audio: x => pOther.play(x), inText: t => toOther.addSrc(t),
+    outText: t => { toMe.clearSrc(); toOther.addOut(t); }, turnEnd: () => toOther.end()
+  });
+  st.sessions = [a, b]; st.players = [pMe, pOther]; st.pOther = pOther;
+  await Promise.all([a.open(), b.open()]);
+}
+async function startCast(){
+  const p = new Player(st.ctx);
+  const feed = new Feed($('#castLog'), { cls: 'left cap', showSrc: true });
+  const a = new Live(translateSetup(S.castTo), {
+    audio: b => p.play(b), inText: t => feed.addSrc(t), outText: t => feed.addOut(t), turnEnd: () => feed.end()
+  });
+  st.sessions = [a]; st.players = [p];
+  await a.open();
+}
+async function startChat(){
+  const p = new Player(st.ctx);
+  const user = new Feed($('#chatLog'), { cls: 'user' });
+  const ai = new Feed($('#chatLog'), { cls: 'ai' });
+  const a = new Live(chatSetup(), {
+    audio: b => p.play(b),
+    inText: t => { ai.end(); user.addOut(t); },
+    outText: t => { user.end(); ai.addOut(t); },
+    turnEnd: () => { user.end(); ai.end(); },
+    interrupted: () => p.stop()
+  });
+  st.sessions = [a]; st.players = [p]; st.chatUser = user;
+  await a.open();
+}
+
+function runningText(){
+  if(st.tab === 'talk') return `${langName(S.me)} ⇄ ${langName(S.other)} 통역 중`;
+  if(st.tab === 'cast') return `→ ${langName(S.castTo)} 방송 번역 중`;
+  return 'Gemini와 대화 중 — 그냥 말하세요';
+}
+function setStatus(t, err){ $('#statusText').textContent = t; $('#status').classList.toggle('err', !!err); }
+function sync(){
+  const go = $('#go'); go.classList.toggle('on', st.running); go.textContent = st.running ? '정지' : '시작';
+  go.setAttribute('aria-label', st.running ? '정지' : '시작');
+  const chat = st.tab === 'chat';
+  $('#chatText').classList.toggle('hide', !chat); $('#chatSend').classList.toggle('hide', !chat);
+  $('#hint').classList.toggle('hide', chat);
+  document.querySelectorAll('.pane select, #chatSearch').forEach(x => x.disabled = st.running);
+}
+function errText(e){
+  const m = String((e && e.message) || e);
+  if(/NotAllowed|Permission/i.test(m)) return '마이크 권한이 필요합니다. Safari 설정에서 마이크를 허용해 주세요.';
+  if(/1008|API key|PERMISSION/i.test(m)) return 'API 키를 확인해 주세요. ' + m;
+  if(/not found|1007|model/i.test(m)) return '모델 이름 또는 설정 오류: ' + m;
+  return m;
+}
+function fail(e){ stop(); setStatus(errText(e), true); }
+
+async function start(){
+  if(!S.key){ openSheet(); setStatus('먼저 Gemini API 키를 입력하세요', true); return; }
+  st.running = true; sync(); setStatus('연결 중…');
+  const gen = ++st.gen;
+  try{
+    if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await st.ctx.resume();
+    if(st.tab === 'talk') await startTalk(); else if(st.tab === 'cast') await startCast(); else await startChat();
+    if(gen !== st.gen) return;
+    await startMic(st.tab === 'cast');
+    try{ if(navigator.wakeLock) st.wake = await navigator.wakeLock.request('screen'); }catch(e){}
+    setStatus(runningText());
+  }catch(e){ if(gen === st.gen) fail(e); }
+}
+function stop(){
+  st.gen++; st.running = false;
+  stopMic();
+  for(const s of st.sessions) s.close();
+  for(const p of st.players || []) p.stop();
+  st.sessions = []; st.players = []; st.pOther = null; st.chatUser = null;
+  try{ st.wake && st.wake.release(); }catch(e){} st.wake = null;
+  sync(); setStatus('대기 중');
+}
+
+/* ---------- 화면 연결 ---------- */
+function fillLang(sel, val){ LANGS.forEach(([c, n]) => sel.append(new Option(n, c))); sel.value = val; }
+fillLang($('#talkMe'), S.me); fillLang($('#talkOther'), S.other); fillLang($('#castTo'), S.castTo);
+$('#talkMe').addEventListener('change', e => { S.me = e.target.value; store.set('me', S.me); });
+$('#talkOther').addEventListener('change', e => { S.other = e.target.value; store.set('other', S.other); });
+$('#castTo').addEventListener('change', e => { S.castTo = e.target.value; store.set('castTo', S.castTo); });
+$('#swap').addEventListener('click', () => {
+  [S.me, S.other] = [S.other, S.me]; $('#talkMe').value = S.me; $('#talkOther').value = S.other;
+  store.set('me', S.me); store.set('other', S.other);
+});
+$('#talkSpeakOther').checked = S.speakOther;
+$('#talkSpeakOther').addEventListener('change', e => { S.speakOther = e.target.checked; store.set('speakOther', S.speakOther); if(st.pOther){ st.pOther.muted = !S.speakOther; if(!S.speakOther) st.pOther.stop(); } });
+$('#chatSearch').checked = S.search;
+$('#chatSearch').addEventListener('change', e => { S.search = e.target.checked; store.set('search', S.search); });
+
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  if(st.running) stop();
+  st.tab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  for(const p of ['talk', 'cast', 'chat']) $('#' + p).classList.toggle('hide', p !== st.tab);
+  sync();
+}));
+$('#go').addEventListener('click', () => { st.running ? stop() : start(); });
+function sendChat(){
+  const t = $('#chatText').value.trim(); if(!t) return;
+  if(!st.running || st.tab !== 'chat'){ setStatus('먼저 시작을 눌러 주세요', true); return; }
+  $('#chatText').value = '';
+  if(st.chatUser){ st.chatUser.end(); st.chatUser.addOut(t); st.chatUser.end(); }
+  st.sessions[0].sendText(t);
+}
+$('#chatSend').addEventListener('click', sendChat);
+$('#chatText').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendChat(); } });
+$('#big').addEventListener('click', () => $('#big').classList.add('hide'));
+
+function openSheet(){ $('#sheet').classList.remove('hide'); }
+$('#gear').addEventListener('click', openSheet);
+$('#closeSheet').addEventListener('click', () => $('#sheet').classList.add('hide'));
+$('#sheet').addEventListener('click', e => { if(e.target === $('#sheet')) $('#sheet').classList.add('hide'); });
+$('#key').value = S.key;
+$('#key').addEventListener('change', e => { S.key = e.target.value.trim(); store.set('key', S.key); setStatus(S.key ? 'API 키를 저장했습니다' : '대기 중'); });
+$('#mic').addEventListener('change', e => { S.mic = e.target.value; store.set('mic', S.mic); });
+$('#voice').value = S.voice;
+$('#voice').addEventListener('change', e => { S.voice = e.target.value; store.set('voice', S.voice); });
+$('#mTr').value = S.mTr; $('#mChat').value = S.mChat;
+$('#mTr').addEventListener('change', e => { S.mTr = e.target.value.trim() || DEF.mTr; store.set('mTr', S.mTr); });
+$('#mChat').addEventListener('change', e => { S.mChat = e.target.value.trim() || DEF.mChat; store.set('mChat', S.mChat); });
+$('#resetModels').addEventListener('click', () => {
+  S.mTr = DEF.mTr; S.mChat = DEF.mChat; $('#mTr').value = S.mTr; $('#mChat').value = S.mChat;
+  store.set('mTr', S.mTr); store.set('mChat', S.mChat);
+});
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && st.running && st.ctx) st.ctx.resume(); });
+if(!S.key) setStatus('⚙︎ 설정에서 Gemini API 키를 먼저 넣어 주세요');
+sync();
+}
+</script>
+</body>
+</html>
