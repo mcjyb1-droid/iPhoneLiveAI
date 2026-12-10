@@ -59,6 +59,9 @@ main{flex:1;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
 select,input[type=text],input[type=password],textarea{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 12px}
 .opts select{min-width:0;flex:1}
 .swap{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card)}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{min-height:44px;border:0;background:transparent;font-weight:700;font-size:14px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);min-height:44px}
 .check input{width:22px;height:22px;accent-color:var(--main)}
 .log{flex:1;display:flex;flex-direction:column;gap:10px;min-height:42dvh;padding-bottom:8px}
@@ -91,7 +94,11 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
       <label for="castTo">번역 언어</label>
       <select id="castTo"></select>
     </div>
-    <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 소리가 잘 안 잡히면 ⚙︎에서 마이크를 <b>iPhone 마이크</b>로 바꾸거나 증폭을 높이세요. 원래 언어는 자동으로 알아내고, 번역은 AirPods로 들리며 자막이 쌓입니다.</div></div>
+    <div class="seg" role="group" aria-label="방송 번역 마이크">
+      <button data-cmic="iphone">iPhone 마이크 (기본)</button>
+      <button data-cmic="airpods">AirPods 마이크</button>
+    </div>
+    <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 기본으로 <b>iPhone 마이크</b>로 듣고, 번역은 AirPods로 나옵니다. 소리가 작으면 ⚙︎에서 증폭을 높이세요. 원래 언어는 자동으로 알아내고, 번역은 AirPods로 들리며 자막이 쌓입니다.</div></div>
   </section>
 
   <section id="chat" class="pane hide">
@@ -146,7 +153,7 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
     <h2>설정</h2>
     <label>Gemini API 키<span class="sub">aistudio.google.com에서 발급. 이 iPhone 브라우저에만 저장됩니다.</span>
       <input type="password" id="key" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-    <label>마이크<span class="sub">상대·방송 소리는 iPhone 마이크가 더 잘 잡습니다. 목록은 시작을 한 번 누른 뒤 채워집니다.</span>
+    <label>마이크<span class="sub">대면 통역·Gemini Live용입니다 (방송 번역은 화면의 마이크 버튼으로 선택). 목록은 시작을 한 번 누른 뒤 채워집니다.</span>
       <select id="mic"><option value="">기본 (AirPods 연결 시 AirPods)</option></select></label>
     <label>방송 번역 마이크 증폭 <span class="sub" id="gainV"></span>
       <input type="range" id="gain" min="1" max="10" step="0.5"></label>
@@ -183,7 +190,7 @@ const S = {
   key: store.get('key', ''), mic: store.get('mic', ''), voice: store.get('voice', 'Kore'),
   mTr: store.get('mTr', DEF.mTr), mChat: store.get('mChat', DEF.mChat),
   me: store.get('me', 'ko-KR'), other: store.get('other', 'ja-JP'), castTo: store.get('castTo', 'ko-KR'),
-  speakOther: store.get('speakOther', false), search: store.get('search', false), gain: store.get('gain', 4)
+  speakOther: store.get('speakOther', false), search: store.get('search', false), gain: store.get('gain', 4), castMic: store.get('castMic', 'iphone')
 };
 const st = { heard: '', heardTimer: null, lastOut: 0, micLabel: '', tab: 'talk', running: false, sessions: [], ctx: null, stream: null, node: null, sink: null, worklet: false, wake: null, gen: 0 };
 
@@ -224,11 +231,30 @@ async function startMic(forBroadcast){
     ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   const gain = forBroadcast ? S.gain : 1;
-  if(S.mic) audio.deviceId = { exact: S.mic };
-  try{ st.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
-  catch(e){
-    if(S.mic){ delete audio.deviceId; st.stream = await navigator.mediaDevices.getUserMedia({ audio }); }
-    else throw e;
+  st.micNote = '';
+  if(forBroadcast){
+    // 방송: 기본은 iPhone 마이크, 선택 시 AirPods
+    const want = await pickMic(S.castMic);
+    if(want) audio.deviceId = { exact: want.deviceId };
+    st.stream = await getMic(audio);
+    const cur = st.stream.getAudioTracks()[0];
+    const curId = cur && cur.getSettings ? cur.getSettings().deviceId : '';
+    if(!want){
+      // 처음엔 이름표가 없어 고를 수 없음 → 권한을 받은 뒤 다시 골라서 다시 연결
+      const again = await pickMic(S.castMic);
+      if(again && again.deviceId !== curId){
+        st.stream.getTracks().forEach(t => t.stop());
+        audio.deviceId = { exact: again.deviceId };
+        st.stream = await getMic(audio);
+      }
+    }
+    const lab = (st.stream.getAudioTracks()[0] || {}).label || '';
+    const bt = isBT(lab);
+    if(S.castMic === 'iphone' && bt) st.micNote = ' (iPhone 마이크로 바꾸지 못함 — AirPods를 빼고 시도해 보세요)';
+    if(S.castMic === 'airpods' && !bt) st.micNote = ' (AirPods 마이크를 찾지 못함)';
+  }else{
+    if(S.mic) audio.deviceId = { exact: S.mic };
+    st.stream = await getMic(audio);
   }
   const onChunk = (pcm, lvl) => {
     $('#lvl').style.width = Math.min(100, Math.round(lvl * 400)) + '%';
@@ -269,6 +295,27 @@ function stopMic(){
   if(st.stream) st.stream.getTracks().forEach(t => t.stop());
   st.stream = null; st.node = null; st.sink = null;
   $('#lvl').style.width = '0';
+}
+const isBT = label => /airpods|bluetooth|headset|beats|buds|hands-?free/i.test(label || '');
+async function pickMic(pref){
+  try{
+    const list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.label);
+    if(pref === 'airpods') return list.find(d => isBT(d.label)) || null;
+    return list.find(d => !isBT(d.label) && /iphone|내장|built-?in|기본|default/i.test(d.label))
+        || list.find(d => !isBT(d.label)) || null;
+  }catch(e){ return null; }
+}
+async function getMic(audio){
+  try{ return await navigator.mediaDevices.getUserMedia({ audio }); }
+  catch(e){
+    if(audio.deviceId){ delete audio.deviceId; return await navigator.mediaDevices.getUserMedia({ audio }); }
+    throw e;
+  }
+}
+async function restartMic(){
+  if(!st.running) return;
+  stopMic();
+  try{ await startMic(st.tab === 'cast'); setStatus(runningText()); }catch(e){ fail(e); }
 }
 async function fillMics(){
   try{
@@ -433,7 +480,7 @@ function runningText(){
   return 'Gemini와 대화 중 — 그냥 말하세요';
 }
 function setStatus(t, err){
-  if(st.running && !err && st.micLabel && t === runningText()) t += ' · 마이크: ' + st.micLabel; $('#statusText').textContent = t; $('#status').classList.toggle('err', !!err); }
+  if(st.running && !err && st.micLabel && t === runningText()) t += ' · 마이크: ' + st.micLabel + (st.micNote || ''); $('#statusText').textContent = t; $('#status').classList.toggle('err', !!err); }
 function sync(){
   const go = $('#go'); go.classList.toggle('on', st.running); go.textContent = st.running ? '정지' : '시작';
   go.setAttribute('aria-label', st.running ? '정지' : '시작');
@@ -473,7 +520,7 @@ function stop(){
   for(const p of st.players || []) p.stop();
   st.sessions = []; st.players = []; st.pOther = null; st.chatUser = null;
   try{ st.wake && st.wake.release(); }catch(e){} st.wake = null;
-  st.micLabel = '';
+  st.micLabel = ''; st.micNote = '';
   sync(); setStatus('대기 중');
 }
 
@@ -489,6 +536,13 @@ $('#swap').addEventListener('click', () => {
 });
 $('#talkSpeakOther').checked = S.speakOther;
 $('#talkSpeakOther').addEventListener('change', e => { S.speakOther = e.target.checked; store.set('speakOther', S.speakOther); if(st.pOther){ st.pOther.muted = !S.speakOther; if(!S.speakOther) st.pOther.stop(); } });
+const syncCastMic = () => document.querySelectorAll('[data-cmic]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cmic === S.castMic)));
+document.querySelectorAll('[data-cmic]').forEach(b => b.addEventListener('click', () => {
+  if(S.castMic === b.dataset.cmic) return;
+  S.castMic = b.dataset.cmic; store.set('castMic', S.castMic); syncCastMic();
+  if(st.running && st.tab === 'cast') restartMic();   // 번역 중이면 마이크만 바꿔 다시 연결
+}));
+syncCastMic();
 $('#chatSearch').checked = S.search;
 $('#chatSearch').addEventListener('change', e => { S.search = e.target.checked; store.set('search', S.search); });
 
