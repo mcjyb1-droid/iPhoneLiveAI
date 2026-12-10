@@ -62,6 +62,17 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
 .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .seg button{min-height:44px;border:0;background:transparent;font-weight:700;font-size:14px;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.langs2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
+.lrow{display:flex;align-items:center;gap:12px;min-height:48px}
+.lrow + .lrow{border-top:1px solid var(--line)}
+.lk{flex:none;width:72px;font-size:14px;font-weight:700;color:var(--mute)}
+.lv{flex:1;font-weight:700}
+.lrow select{flex:1;border:0;background:transparent;padding:0;font-weight:700}
+.pill{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;padding:0 14px}
+.cam{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.camflip{position:absolute;right:10px;bottom:10px;min-height:40px;padding:0 14px;border-radius:20px;border:0;background:rgba(0,0,0,.55);color:#fff;font-weight:700}
+.camlive{position:absolute;left:10px;top:10px;font-size:12px;font-weight:700;color:#fff;background:var(--live);border-radius:10px;padding:3px 8px}
 .check{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);min-height:44px}
 .check input{width:22px;height:22px;accent-color:var(--main)}
 .log{flex:1;display:flex;flex-direction:column;gap:10px;min-height:42dvh;padding-bottom:8px}
@@ -90,20 +101,33 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
   </section>
 
   <section id="cast" class="pane hide">
-    <div class="opts">
-      <label for="castTo">번역 언어</label>
-      <select id="castTo"></select>
+    <div class="langs2">
+      <div class="lrow"><span class="lk">입력 언어</span><span class="lv" id="castDetected">자동 인식</span></div>
+      <div class="lrow"><label class="lk" for="castTo">출력 언어</label><select id="castTo"></select></div>
     </div>
     <div class="seg" role="group" aria-label="방송 번역 마이크">
       <button data-cmic="iphone">iPhone 마이크 (기본)</button>
       <button data-cmic="airpods">AirPods 마이크</button>
     </div>
-    <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 기본으로 <b>iPhone 마이크</b>로 듣고, 번역은 AirPods로 나옵니다. 소리가 작으면 ⚙︎에서 증폭을 높이세요. 원래 언어는 자동으로 알아내고, 번역은 AirPods로 들리며 자막이 쌓입니다.</div></div>
+    <div class="seg" role="group" aria-label="마이크 처리 방식">
+      <button data-cproc="raw">원음 그대로 (TV·스피커)</button>
+      <button data-cproc="voice">음성 강조 (사람 목소리)</button>
+    </div>
+    <button class="pill" id="micTest">마이크 테스트 — 5초 녹음 후 들려주기</button>
+    <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 입력 언어는 자동으로 알아내고, <b>출력 언어</b>로 번역해 AirPods로 들려주며 자막이 쌓입니다. 인식이 잘 안 되면 <b>마이크 테스트</b>로 녹음된 소리를 먼저 들어 보세요.</div></div>
   </section>
 
   <section id="chat" class="pane hide">
-    <label class="check"><input type="checkbox" id="chatSearch"> 구글 검색으로 최신 정보 찾기</label>
-    <div class="log" id="chatLog"><div class="empty">시작을 누르고 그냥 말하세요. 말하는 도중에 끼어들어도 됩니다.</div></div>
+    <div class="opts">
+      <button class="pill" id="camBtn">카메라 켜기</button>
+      <label class="check"><input type="checkbox" id="chatSearch"> 구글 검색 사용</label>
+    </div>
+    <div class="cam hide" id="camBox">
+      <video id="cam" playsinline muted autoplay></video>
+      <span class="camlive hide" id="camLive">Gemini가 보는 중</span>
+      <button class="camflip" id="camFlip">앞/뒤 전환</button>
+    </div>
+    <div class="log" id="chatLog"><div class="empty">시작을 누르고 그냥 말하세요. <b>카메라를 켜면</b> Gemini가 화면을 보면서 "이게 뭐야?", "이 글자 읽어줘" 같은 질문에 답합니다. 말하는 도중에 끼어들어도 됩니다.</div></div>
   </section>
 </main>
 
@@ -156,7 +180,7 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
     <label>마이크<span class="sub">대면 통역·Gemini Live용입니다 (방송 번역은 화면의 마이크 버튼으로 선택). 목록은 시작을 한 번 누른 뒤 채워집니다.</span>
       <select id="mic"><option value="">기본 (AirPods 연결 시 AirPods)</option></select></label>
     <label>방송 번역 마이크 증폭 <span class="sub" id="gainV"></span>
-      <input type="range" id="gain" min="1" max="10" step="0.5"></label>
+      <input type="range" id="gain" min="0" max="10" step="0.5"></label>
     <label>대화 목소리
       <select id="voice"><option>Kore</option><option>Aoede</option><option>Leda</option><option>Zephyr</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Orus</option></select></label>
     <div class="row">
@@ -190,7 +214,7 @@ const S = {
   key: store.get('key', ''), mic: store.get('mic', ''), voice: store.get('voice', 'Kore'),
   mTr: store.get('mTr', DEF.mTr), mChat: store.get('mChat', DEF.mChat),
   me: store.get('me', 'ko-KR'), other: store.get('other', 'ja-JP'), castTo: store.get('castTo', 'ko-KR'),
-  speakOther: store.get('speakOther', false), search: store.get('search', false), gain: store.get('gain', 4), castMic: store.get('castMic', 'iphone')
+  speakOther: store.get('speakOther', false), search: store.get('search', false), gain: store.get('gainMode', 0), castMic: store.get('castMic', 'iphone'), castProc: store.get('castProc', 'raw'), facing: store.get('facing', 'environment')
 };
 const st = { heard: '', heardTimer: null, lastOut: 0, micLabel: '', tab: 'talk', running: false, sessions: [], ctx: null, stream: null, node: null, sink: null, worklet: false, wake: null, gen: 0 };
 
@@ -227,10 +251,11 @@ async function startMic(forBroadcast){
   if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
   await st.ctx.resume();
   // 방송: 음성 처리(잡음 제거·에코 제거)를 끄고 원음 그대로 → 멀리 있는 TV 소리도 잡힘
-  const audio = forBroadcast
+  const raw = forBroadcast && S.castProc === 'raw';
+  const audio = raw
     ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const gain = forBroadcast ? S.gain : 1;
+  const gain = raw ? S.gain : 1;   // 0 = 자동 증폭
   st.micNote = '';
   if(forBroadcast){
     // 방송: 기본은 iPhone 마이크, 선택 시 AirPods
@@ -258,13 +283,14 @@ async function startMic(forBroadcast){
   }
   const onChunk = (pcm, lvl) => {
     $('#lvl').style.width = Math.min(100, Math.round(lvl * 400)) + '%';
+    if(st.testSink){ st.testSink(new Int16Array(pcm.slice(0))); return; }
     const b64 = b64FromBuf(pcm);
     for(const s of st.sessions) s.sendAudio(b64);
   };
   const src = st.ctx.createMediaStreamSource(st.stream);
   st.sink = st.ctx.createGain(); st.sink.gain.value = 0; st.sink.connect(st.ctx.destination);
   try{
-    if(!st.worklet){ await st.ctx.audioWorklet.addModule('worklet.js?v=2'); st.worklet = true; }
+    if(!st.worklet){ await st.ctx.audioWorklet.addModule('worklet.js?v=3'); st.worklet = true; }
     st.node = new AudioWorkletNode(st.ctx, 'cap');
     st.node.port.onmessage = e => onChunk(e.data.pcm, e.data.lvl);
     st.node.port.postMessage({ gain });
@@ -276,7 +302,7 @@ async function startMic(forBroadcast){
       const x = ev.inputBuffer.getChannelData(0);
       for(let i = 0; i < x.length; i++) en += x[i] * x[i]; c += x.length;
       while(t < x.length){
-        const v = gain === 1 ? x[Math.floor(t)] : Math.tanh(x[Math.floor(t)] * gain);
+        const v = gain === 1 ? x[Math.floor(t)] : Math.tanh(x[Math.floor(t)] * (gain || 3));
         out[n++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
         if(n === out.length){ onChunk(out.buffer, Math.sqrt(en / c)); out = new Int16Array(1600); n = 0; en = 0; c = 0; }
         t += r;
@@ -361,6 +387,7 @@ class Live {
     });
   }
   sendAudio(b64){ if(this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64, mimeType: 'audio/pcm;rate=16000' } } })); }
+  sendVideo(b64){ if(this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } })); }
   sendText(t){ if(this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ realtimeInput: { text: t } })); }
   close(){ this.closing = true; try{ this.ws && this.ws.close(); }catch(e){} }
 }
@@ -377,7 +404,7 @@ function chatSetup(){
   const setup = {
     model: 'models/' + S.mChat,
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: S.voice } } } },
-    systemInstruction: { parts: [{ text: `당신은 이어폰으로 대화하는 사용자의 음성 비서입니다. 사용자가 쓰는 언어로, 기본은 ${lang ? lang[1] : '한국어'}로 답하세요. 귀로 듣기 좋게 짧고 자연스러운 구어체로, 핵심부터 말하세요.` }] },
+    systemInstruction: { parts: [{ text: `당신은 이어폰으로 대화하는 사용자의 음성 비서입니다. 사용자가 쓰는 언어로, 기본은 ${lang ? lang[1] : '한국어'}로 답하세요. 귀로 듣기 좋게 짧고 자연스러운 구어체로, 핵심부터 말하세요. 카메라 영상이 함께 들어오면 지금 화면에 보이는 것을 근거로 답하고, 글자가 보이면 읽고 뜻을 알려주세요.` }] },
     inputAudioTranscription: {}, outputAudioTranscription: {},
     contextWindowCompression: { slidingWindow: {} }
   };
@@ -419,6 +446,31 @@ class Feed {
   reset(){ this.items = []; this.cur = null; this.pending = ''; }
 }
 
+/* 입력 언어 추정 (자막 글자로 판단) */
+function detectLang(t){
+  const c = re => (t.match(re) || []).length;
+  const ko = c(/[\uAC00-\uD7A3]/g), kana = c(/[\u3040-\u30FF]/g), han = c(/[\u4E00-\u9FFF]/g),
+        th = c(/[\u0E00-\u0E7F]/g), ar = c(/[\u0600-\u06FF]/g), ru = c(/[\u0400-\u04FF]/g), lat = c(/[A-Za-z]/g);
+  const max = Math.max(ko, kana + han, th, ar, ru, lat);
+  if(!max) return '';
+  if(ko === max) return '한국어';
+  if(kana + han === max) return kana > 0 ? '일본어' : '중국어';
+  if(th === max) return '태국어'; if(ar === max) return '아랍어'; if(ru === max) return '러시아어';
+  const w = ' ' + t.toLowerCase() + ' ';
+  const has = list => list.reduce((n, x) => n + (w.includes(' ' + x + ' ') ? 1 : 0), 0);
+  if(/[ăâđêôơư]/i.test(t)) return '베트남어';
+  const scores = [['영어', has(['the','and','is','are','you','to','of'])], ['스페인어', has(['el','la','que','de','y','los','es'])],
+                  ['프랑스어', has(['le','les','est','et','de','vous','je'])], ['독일어', has(['der','die','und','ist','das','nicht','ich'])],
+                  ['이탈리아어', has(['il','che','di','non','è','una','sono'])], ['인도네시아어', has(['yang','dan','ini','itu','tidak','saya'])]];
+  scores.sort((a, b) => b[1] - a[1]);
+  return scores[0][1] ? scores[0][0] : '라틴 문자 언어';
+}
+function showDetected(){
+  const name = detectLang(st.castSrc || '');
+  if(!name) return;
+  const same = name === langName(S.castTo).replace(/\(.*\)/, '');
+  $('#castDetected').textContent = '자동 인식 · 감지: ' + name + (same ? ' (출력과 같아 번역 안 함)' : '');
+}
 /* 지금 들리는 말 (마이크가 잘 잡는지 바로 확인) */
 function hear(t){
   st.heard = (st.heard + t).slice(-90);
@@ -450,10 +502,11 @@ async function startTalk(){
   await Promise.all([a.open(), b.open()]);
 }
 async function startCast(){
+  st.castSrc = ''; $('#castDetected').textContent = '자동 인식 · 듣는 중…';
   const p = new Player(st.ctx);
   const feed = new Feed($('#castLog'), { cls: 'left cap', showSrc: true });
   const a = new Live(translateSetup(S.castTo), {
-    audio: b => p.play(b), inText: t => { hear(t); feed.addSrc(t); },
+    audio: b => p.play(b), inText: t => { hear(t); feed.addSrc(t); st.castSrc = ((st.castSrc || '') + t).slice(-300); showDetected(); },
     outText: t => { st.lastOut = Date.now(); feed.addOut(t); }, turnEnd: () => feed.end()
   });
   st.sessions = [a]; st.players = [p];
@@ -474,6 +527,57 @@ async function startChat(){
   await a.open();
 }
 
+async function camOn(){
+  try{
+    st.cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+    const v = $('#cam'); v.srcObject = st.cam; try{ await v.play(); }catch(e){}
+    $('#camBox').classList.remove('hide'); $('#camBtn').textContent = '카메라 끄기';
+    clearInterval(st.camTimer); st.camTimer = setInterval(sendFrame, 1000);
+    syncCamLive();
+    if(!st.running) setStatus('카메라 켜짐 — 시작을 누르면 화면을 보며 답합니다');
+  }catch(e){ setStatus('카메라를 켤 수 없습니다: ' + errText(e), true); }
+}
+function camOff(){
+  clearInterval(st.camTimer); st.camTimer = null;
+  if(st.cam) st.cam.getTracks().forEach(t => t.stop());
+  st.cam = null; $('#cam').srcObject = null;
+  $('#camBox').classList.add('hide'); $('#camBtn').textContent = '카메라 켜기';
+}
+function syncCamLive(){ $('#camLive').classList.toggle('hide', !(st.cam && st.running && st.tab === 'chat')); }
+function sendFrame(){
+  if(!st.running || st.tab !== 'chat' || !st.sessions[0]) return;
+  const v = $('#cam'); if(!v.videoWidth) return;
+  const k = Math.min(1, 768 / Math.max(v.videoWidth, v.videoHeight));
+  const c = st.canvas || (st.canvas = document.createElement('canvas'));
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  st.sessions[0].sendVideo(c.toDataURL('image/jpeg', 0.7).split(',')[1]);
+}
+
+/* 마이크 테스트: 방송 설정 그대로 5초 녹음 → 재생 */
+async function micTest(){
+  if(st.running){ setStatus('번역을 정지한 뒤 테스트하세요', true); return; }
+  const btn = $('#micTest'); btn.disabled = true;
+  const chunks = [];
+  try{
+    if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await st.ctx.resume();
+    st.testSink = c => chunks.push(c);
+    await startMic(true);
+    for(let i = 5; i > 0; i--){ setStatus(`녹음 중 ${i}초… TV·강연 소리를 들려주세요 (마이크: ${st.micLabel}${st.micNote || ''})`); await new Promise(r => setTimeout(r, 1000)); }
+    stopMic(); st.testSink = null;
+    const n = chunks.reduce((a, c) => a + c.length, 0);
+    if(!n){ setStatus('녹음된 소리가 없습니다. 마이크 권한을 확인하세요', true); return; }
+    const buf = st.ctx.createBuffer(1, n, 16000); const ch = buf.getChannelData(0);
+    let o = 0, peak = 0;
+    for(const c of chunks) for(let i = 0; i < c.length; i++){ const v = c[i] / 32768; ch[o++] = v; peak = Math.max(peak, Math.abs(v)); }
+    const src = st.ctx.createBufferSource(); src.buffer = buf; src.connect(st.ctx.destination); src.start();
+    const loud = peak < 0.05 ? '매우 작음 → 증폭을 올리거나 iPhone을 가까이' : peak > 0.95 ? '너무 큼(찌그러짐) → 증폭을 낮추세요' : '적당함';
+    setStatus(`녹음한 소리를 재생합니다 · 크기: ${loud}`);
+  }catch(e){ setStatus(errText(e), true); }
+  finally{ st.testSink = null; stopMic(); btn.disabled = false; }
+}
+
 function runningText(){
   if(st.tab === 'talk') return `${langName(S.me)} ⇄ ${langName(S.other)} 통역 중`;
   if(st.tab === 'cast') return `→ ${langName(S.castTo)} 방송 번역 중`;
@@ -487,7 +591,9 @@ function sync(){
   const chat = st.tab === 'chat';
   $('#chatText').classList.toggle('hide', !chat); $('#chatSend').classList.toggle('hide', !chat);
   $('#hint').classList.toggle('hide', chat);
-  document.querySelectorAll('.pane select, #chatSearch').forEach(x => x.disabled = st.running);
+  document.querySelectorAll('#talk select, #chatSearch').forEach(x => x.disabled = st.running);
+  $('#micTest').disabled = st.running;
+  syncCamLive();
 }
 function errText(e){
   const m = String((e && e.message) || e);
@@ -529,7 +635,10 @@ function fillLang(sel, val){ LANGS.forEach(([c, n]) => sel.append(new Option(n, 
 fillLang($('#talkMe'), S.me); fillLang($('#talkOther'), S.other); fillLang($('#castTo'), S.castTo);
 $('#talkMe').addEventListener('change', e => { S.me = e.target.value; store.set('me', S.me); });
 $('#talkOther').addEventListener('change', e => { S.other = e.target.value; store.set('other', S.other); });
-$('#castTo').addEventListener('change', e => { S.castTo = e.target.value; store.set('castTo', S.castTo); });
+$('#castTo').addEventListener('change', e => {
+  S.castTo = e.target.value; store.set('castTo', S.castTo); showDetected();
+  if(st.running && st.tab === 'cast'){ stop(); start(); }   // 출력 언어를 바꾸면 바로 새 언어로 다시 연결
+});
 $('#swap').addEventListener('click', () => {
   [S.me, S.other] = [S.other, S.me]; $('#talkMe').value = S.me; $('#talkOther').value = S.other;
   store.set('me', S.me); store.set('other', S.other);
@@ -543,11 +652,25 @@ document.querySelectorAll('[data-cmic]').forEach(b => b.addEventListener('click'
   if(st.running && st.tab === 'cast') restartMic();   // 번역 중이면 마이크만 바꿔 다시 연결
 }));
 syncCastMic();
+const syncProc = () => document.querySelectorAll('[data-cproc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cproc === S.castProc)));
+document.querySelectorAll('[data-cproc]').forEach(b => b.addEventListener('click', () => {
+  if(S.castProc === b.dataset.cproc) return;
+  S.castProc = b.dataset.cproc; store.set('castProc', S.castProc); syncProc();
+  if(st.running && st.tab === 'cast') restartMic();
+}));
+syncProc();
+$('#micTest').addEventListener('click', micTest);
+$('#camBtn').addEventListener('click', () => { st.cam ? camOff() : camOn(); });
+$('#camFlip').addEventListener('click', async () => {
+  S.facing = S.facing === 'environment' ? 'user' : 'environment'; store.set('facing', S.facing);
+  if(st.cam){ camOff(); await camOn(); }
+});
 $('#chatSearch').checked = S.search;
 $('#chatSearch').addEventListener('change', e => { S.search = e.target.checked; store.set('search', S.search); });
 
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
   if(st.running) stop();
+  if(b.dataset.tab !== 'chat' && st.cam) camOff();
   st.tab = b.dataset.tab;
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   for(const p of ['talk', 'cast', 'chat']) $('#' + p).classList.toggle('hide', p !== st.tab);
@@ -572,10 +695,10 @@ $('#sheet').addEventListener('click', e => { if(e.target === $('#sheet')) $('#sh
 $('#key').value = S.key;
 $('#key').addEventListener('change', e => { S.key = e.target.value.trim(); store.set('key', S.key); setStatus(S.key ? 'API 키를 저장했습니다' : '대기 중'); });
 $('#mic').addEventListener('change', e => { S.mic = e.target.value; store.set('mic', S.mic); });
-const showGain = () => { $('#gainV').textContent = S.gain + '배 (멀리 있는 TV·강연 소리가 작으면 높이세요)'; };
+const showGain = () => { $('#gainV').textContent = S.gain === 0 ? '자동 (소리 크기에 맞춰 조절, 권장)' : S.gain + '배 고정 (맨 왼쪽 = 자동)'; };
 $('#gain').value = S.gain; showGain();
 $('#gain').addEventListener('input', e => {
-  S.gain = +e.target.value; store.set('gain', S.gain); showGain();
+  S.gain = +e.target.value; store.set('gainMode', S.gain); showGain();
   if(st.running && st.tab === 'cast' && st.node && st.node.port) st.node.port.postMessage({ gain: S.gain });
 });
 $('#voice').value = S.voice;
