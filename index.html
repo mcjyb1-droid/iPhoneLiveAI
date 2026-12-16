@@ -66,6 +66,9 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
 .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .seg button{min-height:44px;border:0;background:transparent;font-weight:700;font-size:14px;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg button small{display:block;font-size:11px;font-weight:500;opacity:.75;margin-top:1px}
+.seg3 button{min-height:52px;line-height:1.2}
 .langs2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
 .lrow{display:flex;align-items:center;gap:12px;min-height:48px}
 .lrow + .lrow{border-top:1px solid var(--line)}
@@ -109,7 +112,15 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <button data-tmic="iphone">iPhone 마이크 (기본)</button>
       <button data-tmic="airpods">AirPods 마이크</button>
     </div>
-    <label class="check"><input type="checkbox" id="talkSpeakOther"> 내 말의 번역도 소리로 재생 (AirPods를 안 쓸 때)</label>
+    <div class="seg seg3" role="group" aria-label="대면 통역 마이크 모드">
+      <button data-tmode="std">표준<small>사람 목소리</small></button>
+      <button data-tmode="noisy">소음 많은 곳<small>잡음 강하게 제거</small></button>
+      <button data-tmode="raw">원음<small>TV·스피커·먼 소리</small></button>
+    </div>
+    <div class="opts">
+      <button class="pill" id="micTestTalk">마이크 테스트 (5초)</button>
+      <label class="check"><input type="checkbox" id="talkSpeakOther"> 내 말 번역도 소리로</label>
+    </div>
     <div class="log" id="talkLog"><div class="empty">iPhone을 두 사람 사이에 두고 시작하세요. 말하는 차례를 누를 필요가 없습니다. 상대 말은 <b>내 언어로 AirPods에</b> 들리고, 내 말의 번역은 <b>화면에 크게</b> 뜹니다. 큰 글자를 누르면 상대에게 보여주기 화면이 됩니다.</div></div>
   </section>
 
@@ -122,9 +133,10 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <button data-cmic="iphone">iPhone 마이크 (기본)</button>
       <button data-cmic="airpods">AirPods 마이크</button>
     </div>
-    <div class="seg" role="group" aria-label="마이크 처리 방식">
-      <button data-cproc="raw">원음 그대로 (TV·스피커)</button>
-      <button data-cproc="voice">음성 강조 (사람 목소리)</button>
+    <div class="seg seg3" role="group" aria-label="방송 번역 마이크 모드">
+      <button data-cmode="std">표준<small>사람 목소리</small></button>
+      <button data-cmode="noisy">소음 많은 곳<small>잡음 강하게 제거</small></button>
+      <button data-cmode="raw">원음<small>TV·스피커·먼 소리</small></button>
     </div>
     <button class="pill" id="micTest">마이크 테스트 — 5초 녹음 후 들려주기</button>
     <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 입력 언어는 자동으로 알아내고, <b>출력 언어</b>로 번역해 AirPods로 들려주며 자막이 쌓입니다. 인식이 잘 안 되면 <b>마이크 테스트</b>로 녹음된 소리를 먼저 들어 보세요.</div></div>
@@ -193,8 +205,8 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <input type="password" id="key" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <label>마이크<span class="sub">Gemini Live용입니다 (대면 통역·방송 번역은 각 화면의 마이크 버튼으로 선택). 목록은 시작을 한 번 누른 뒤 채워집니다.</span>
       <select id="mic"><option value="">기본 (AirPods 연결 시 AirPods)</option></select></label>
-    <label>방송 번역 마이크 증폭 <span class="sub" id="gainV"></span>
-      <input type="range" id="gain" min="0" max="10" step="0.5"></label>
+    <label>원음 모드 증폭 <span class="sub" id="gainV"></span>
+      <input type="range" id="gain" min="1" max="6" step="0.5"></label>
     <label>대화 목소리
       <select id="voice"><option>Kore</option><option>Aoede</option><option>Leda</option><option>Zephyr</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Orus</option></select></label>
     <div class="row">
@@ -228,7 +240,7 @@ const S = {
   key: store.get('key', ''), mic: store.get('mic', ''), voice: store.get('voice', 'Kore'),
   mTr: store.get('mTr', DEF.mTr), mChat: store.get('mChat', DEF.mChat),
   me: store.get('me', 'ko-KR'), other: store.get('other', 'ja-JP'), castTo: store.get('castTo', 'ko-KR'),
-  speakOther: store.get('speakOther', false), search: store.get('search', false), gain: store.get('gainMode', 0), castMic: store.get('castMic', 'iphone'), castProc: store.get('castProc', 'raw'), talkMic: store.get('talkMic', 'iphone'), bargeIn: store.get('bargeIn', false), facing: store.get('facing', 'environment')
+  speakOther: store.get('speakOther', false), search: store.get('search', false), boost: store.get('boost', 2), castMic: store.get('castMic', 'iphone'), castMode: store.get('castMode', 'raw'), talkMode: store.get('talkMode', 'std'), talkMic: store.get('talkMic', 'iphone'), bargeIn: store.get('bargeIn', false), facing: store.get('facing', 'environment')
 };
 const st = { heard: '', heardTimer: null, lastOut: 0, micLabel: '', tab: 'talk', running: false, sessions: [], ctx: null, stream: null, node: null, sink: null, worklet: false, wake: null, gen: 0 };
 
@@ -264,12 +276,11 @@ async function startMic(forBroadcast, pref){
   try{ if(navigator.audioSession) navigator.audioSession.type = 'play-and-record'; }catch(e){}
   if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
   await st.ctx.resume();
-  // 방송: 음성 처리(잡음 제거·에코 제거)를 끄고 원음 그대로 → 멀리 있는 TV 소리도 잡힘
-  const raw = forBroadcast && S.castProc === 'raw';
-  const audio = raw
+  // 마이크 모드: 표준(음성 처리) / 소음 많은 곳(음성 처리 + 대역 제한 + 압축) / 원음(처리 끔 + 압축·증폭)
+  const mode = st.tab === 'cast' ? S.castMode : st.tab === 'talk' ? S.talkMode : 'std';
+  const audio = mode === 'raw'
     ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
     : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const gain = raw ? S.gain : 1;   // 0 = 자동 증폭
   st.micNote = '';
   if(pref){
     // 방송·대면 통역: 기본은 iPhone 마이크(주변 소리·상대 목소리), 선택 시 AirPods
@@ -299,6 +310,7 @@ async function startMic(forBroadcast, pref){
     $('#lvl').style.width = Math.min(100, Math.round(lvl * 400)) + '%';
     if(st.testSink){ st.testSink(new Int16Array(pcm.slice(0))); return; }
     // 대화 모드에서 끼어들기를 끄면, Gemini가 말하는 동안은 마이크 소리를 보내지 않음 (자기 목소리·잡음에 답이 끊기지 않게)
+    if(st.tab === 'talk' && (st.players || []).some(p => !p.muted && p.next > st.ctx.currentTime - 0.3)) return;
     if(st.tab === 'chat' && !S.bargeIn && st.chatPlayer && st.chatPlayer.next > st.ctx.currentTime - 0.4) return;
     const b64 = b64FromBuf(pcm);
     for(const s of st.sessions) s.sendAudio(b64);
@@ -306,10 +318,10 @@ async function startMic(forBroadcast, pref){
   const src = st.ctx.createMediaStreamSource(st.stream);
   st.sink = st.ctx.createGain(); st.sink.gain.value = 0; st.sink.connect(st.ctx.destination);
   try{
-    if(!st.worklet){ await st.ctx.audioWorklet.addModule('worklet.js?v=3'); st.worklet = true; }
+    if(!st.worklet){ await st.ctx.audioWorklet.addModule('worklet.js?v=4'); st.worklet = true; }
     st.node = new AudioWorkletNode(st.ctx, 'cap');
     st.node.port.onmessage = e => onChunk(e.data.pcm, e.data.lvl);
-    st.node.port.postMessage({ gain });
+    st.node.port.postMessage({ gain: 1 });
   }catch(e){
     // 예비: 구형 방식 (AudioWorklet을 못 쓸 때)
     st.node = st.ctx.createScriptProcessor(4096, 1, 1);
@@ -318,7 +330,7 @@ async function startMic(forBroadcast, pref){
       const x = ev.inputBuffer.getChannelData(0);
       for(let i = 0; i < x.length; i++) en += x[i] * x[i]; c += x.length;
       while(t < x.length){
-        const v = gain === 1 ? x[Math.floor(t)] : Math.tanh(x[Math.floor(t)] * (gain || 3));
+        const v = x[Math.floor(t)];
         out[n++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
         if(n === out.length){ onChunk(out.buffer, Math.sqrt(en / c)); out = new Int16Array(1600); n = 0; en = 0; c = 0; }
         t += r;
@@ -326,12 +338,27 @@ async function startMic(forBroadcast, pref){
       t -= x.length;
     };
   }
-  src.connect(st.node); st.node.connect(st.sink);
+  // 처리 사슬: 저음 잡음 제거 → (소음 모드) 고음 잡음 제거 → 압축기(작은 소리는 키우고 큰 소리는 눌러 찌그러짐 방지) → 증폭
+  st.chain = []; st.makeup = null;
+  let head = src;
+  const link = n => { head.connect(n); head = n; st.chain.push(n); };
+  if(mode !== 'std'){
+    const hp = st.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = mode === 'noisy' ? 200 : 90; link(hp);
+    if(mode === 'noisy'){ const lp = st.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; link(lp); }
+    const comp = st.ctx.createDynamicsCompressor();
+    comp.threshold.value = mode === 'raw' ? -42 : -34; comp.knee.value = 18; comp.ratio.value = 5;
+    comp.attack.value = 0.004; comp.release.value = 0.25; link(comp);
+    const mk = st.ctx.createGain(); mk.gain.value = mode === 'raw' ? S.boost : 1.6; link(mk);
+    if(mode === 'raw') st.makeup = mk;
+  }
+  head.connect(st.node); st.node.connect(st.sink);
   const track = st.stream.getAudioTracks()[0];
   st.micLabel = (track && track.label) || '기본 마이크';
   fillMics();
 }
 function stopMic(){
+  for(const n of st.chain || []){ try{ n.disconnect(); }catch(e){} }
+  st.chain = []; st.makeup = null;
   try{ st.node && st.node.disconnect(); }catch(e){}
   try{ st.sink && st.sink.disconnect(); }catch(e){}
   if(st.stream) st.stream.getTracks().forEach(t => t.stop());
@@ -583,22 +610,29 @@ function sendFrame(){
 /* 마이크 테스트: 방송 설정 그대로 5초 녹음 → 재생 */
 async function micTest(){
   if(st.running){ setStatus('번역을 정지한 뒤 테스트하세요', true); return; }
-  const btn = $('#micTest'); btn.disabled = true;
+  const btn = st.tab === 'talk' ? $('#micTestTalk') : $('#micTest'); btn.disabled = true;
   const chunks = [];
   try{
     if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
     await st.ctx.resume();
     st.testSink = c => chunks.push(c);
-    await startMic(true, S.castMic);
-    for(let i = 5; i > 0; i--){ setStatus(`녹음 중 ${i}초… TV·강연 소리를 들려주세요 (마이크: ${st.micLabel}${st.micNote || ''})`); await new Promise(r => setTimeout(r, 1000)); }
+    await startMic(st.tab === 'cast', micPref());
+    const what = st.tab === 'cast' ? 'TV·강연 소리를 들려주세요' : '평소처럼 말해 보세요';
+    for(let i = 5; i > 0; i--){ setStatus(`녹음 중 ${i}초… ${what} (마이크: ${st.micLabel}${st.micNote || ''})`); await new Promise(r => setTimeout(r, 1000)); }
     stopMic(); st.testSink = null;
+    // 마이크를 완전히 놓고 재생 전용 모드로 바꾼 뒤 재생 (녹음·재생이 겹치면 울림·끊김이 생김)
+    try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){}
+    await new Promise(r => setTimeout(r, 700));
+    await st.ctx.resume();
     const n = chunks.reduce((a, c) => a + c.length, 0);
     if(!n){ setStatus('녹음된 소리가 없습니다. 마이크 권한을 확인하세요', true); return; }
     const buf = st.ctx.createBuffer(1, n, 16000); const ch = buf.getChannelData(0);
     let o = 0, peak = 0;
     for(const c of chunks) for(let i = 0; i < c.length; i++){ const v = c[i] / 32768; ch[o++] = v; peak = Math.max(peak, Math.abs(v)); }
-    const src = st.ctx.createBufferSource(); src.buffer = buf; src.connect(st.ctx.destination); src.start();
-    const loud = peak < 0.05 ? '매우 작음 → 증폭을 올리거나 iPhone을 가까이' : peak > 0.95 ? '너무 큼(찌그러짐) → 증폭을 낮추세요' : '적당함';
+    const src = st.ctx.createBufferSource(); src.buffer = buf; src.connect(st.ctx.destination);
+    src.onended = () => { try{ if(navigator.audioSession) navigator.audioSession.type = 'auto'; }catch(e){} };
+    src.start(st.ctx.currentTime + 0.05);
+    const loud = peak < 0.05 ? '매우 작음 → 원음 모드로 바꾸거나 iPhone을 가까이' : peak > 0.97 ? '너무 큼 → 원음 모드라면 ⚙︎에서 증폭을 낮추세요' : '적당함';
     setStatus(`녹음한 소리를 재생합니다 · 크기: ${loud}`);
   }catch(e){ setStatus(errText(e), true); }
   finally{ st.testSink = null; stopMic(); btn.disabled = false; }
@@ -618,7 +652,7 @@ function sync(){
   $('#chatText').classList.toggle('hide', !chat); $('#chatSend').classList.toggle('hide', !chat);
   $('#hint').classList.toggle('hide', chat);
   document.querySelectorAll('#talk select, #chatSearch, #chatBarge').forEach(x => x.disabled = st.running);
-  $('#micTest').disabled = st.running;
+  $('#micTest').disabled = st.running; $('#micTestTalk').disabled = st.running;
   syncCamLive();
 }
 function errText(e){
@@ -688,14 +722,23 @@ document.querySelectorAll('[data-tmic]').forEach(b => b.addEventListener('click'
 syncTalkMic();
 $('#chatBarge').checked = S.bargeIn;
 $('#chatBarge').addEventListener('change', e => { S.bargeIn = e.target.checked; store.set('bargeIn', S.bargeIn); });
-const syncProc = () => document.querySelectorAll('[data-cproc]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cproc === S.castProc)));
-document.querySelectorAll('[data-cproc]').forEach(b => b.addEventListener('click', () => {
-  if(S.castProc === b.dataset.cproc) return;
-  S.castProc = b.dataset.cproc; store.set('castProc', S.castProc); syncProc();
+const syncModes = () => {
+  document.querySelectorAll('[data-cmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cmode === S.castMode)));
+  document.querySelectorAll('[data-tmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tmode === S.talkMode)));
+};
+document.querySelectorAll('[data-cmode]').forEach(b => b.addEventListener('click', () => {
+  if(S.castMode === b.dataset.cmode) return;
+  S.castMode = b.dataset.cmode; store.set('castMode', S.castMode); syncModes();
   if(st.running && st.tab === 'cast') restartMic();
 }));
-syncProc();
+document.querySelectorAll('[data-tmode]').forEach(b => b.addEventListener('click', () => {
+  if(S.talkMode === b.dataset.tmode) return;
+  S.talkMode = b.dataset.tmode; store.set('talkMode', S.talkMode); syncModes();
+  if(st.running && st.tab === 'talk') restartMic();
+}));
+syncModes();
 $('#micTest').addEventListener('click', micTest);
+$('#micTestTalk').addEventListener('click', micTest);
 $('#camBtn').addEventListener('click', () => { st.cam ? camOff() : camOn(); });
 $('#camFlip').addEventListener('click', async () => {
   S.facing = S.facing === 'environment' ? 'user' : 'environment'; store.set('facing', S.facing);
@@ -711,6 +754,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   for(const p of ['talk', 'cast', 'chat']) $('#' + p).classList.toggle('hide', p !== st.tab);
   document.body.classList.toggle('fixed', st.tab === 'chat');
+  if(st.tab === 'chat' && !st.cam) camOn();   // Gemini Live는 카메라를 켠 상태로 시작
   sync();
 }));
 $('#go').addEventListener('click', () => { st.running ? stop() : start(); });
@@ -732,11 +776,11 @@ $('#sheet').addEventListener('click', e => { if(e.target === $('#sheet')) $('#sh
 $('#key').value = S.key;
 $('#key').addEventListener('change', e => { S.key = e.target.value.trim(); store.set('key', S.key); setStatus(S.key ? 'API 키를 저장했습니다' : '대기 중'); });
 $('#mic').addEventListener('change', e => { S.mic = e.target.value; store.set('mic', S.mic); });
-const showGain = () => { $('#gainV').textContent = S.gain === 0 ? '자동 (소리 크기에 맞춰 조절, 권장)' : S.gain + '배 고정 (맨 왼쪽 = 자동)'; };
-$('#gain').value = S.gain; showGain();
+const showGain = () => { $('#gainV').textContent = S.boost + '배 (원음 모드에서 먼 소리가 작으면 높이세요, 기본 2배)'; };
+$('#gain').value = S.boost; showGain();
 $('#gain').addEventListener('input', e => {
-  S.gain = +e.target.value; store.set('gainMode', S.gain); showGain();
-  if(st.running && st.tab === 'cast' && st.node && st.node.port) st.node.port.postMessage({ gain: S.gain });
+  S.boost = +e.target.value; store.set('boost', S.boost); showGain();
+  if(st.makeup) st.makeup.gain.value = S.boost;
 });
 $('#voice').value = S.voice;
 $('#voice').addEventListener('change', e => { S.voice = e.target.value; store.set('voice', S.voice); });
