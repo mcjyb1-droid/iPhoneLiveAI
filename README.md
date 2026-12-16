@@ -19,7 +19,8 @@ iPhone + AirPods로 쓰는 실시간 통역 웹앱 (Gemini Live API)
 - 각 화면의 **마이크 테스트**로 5초 녹음 후 재생해 확인
 
 ## 모델
-- 통역·방송: `gemini-4-live-translate` (두 세션: 상대→나, 나→상대)
+- 대면 통역(기본): `gemini-4-live` 연결 1개로 양방향 통역 / 선택: `gemini-4-live-translate` 연결 2개
+- 방송: `gemini-4-live-translate`
 - 대화: `gemini-4-live`
 - 설정에서 모델 이름 변경 가능
 

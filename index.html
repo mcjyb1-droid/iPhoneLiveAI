@@ -68,7 +68,7 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .seg3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .seg button small{display:block;font-size:11px;font-weight:500;opacity:.75;margin-top:1px}
-.seg3 button{min-height:52px;line-height:1.2}
+.seg3 button,[data-teng]{min-height:52px;line-height:1.2}
 .langs2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
 .lrow{display:flex;align-items:center;gap:12px;min-height:48px}
 .lrow + .lrow{border-top:1px solid var(--line)}
@@ -116,6 +116,10 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <button data-tmode="std">표준<small>조용한 곳 대화</small></button>
       <button data-tmode="noisy">소음 많은 곳<small>잡음 강하게 제거</small></button>
       <button data-tmode="raw">원음<small>TV·스피커·먼 소리</small></button>
+    </div>
+    <div class="seg" role="group" aria-label="통역 방식">
+      <button data-teng="live">Gemini Live 통역<small>연결 1개 · 기본</small></button>
+      <button data-teng="dual">통역 전용 모델<small>연결 2개</small></button>
     </div>
     <div class="opts">
       <button class="pill" id="micTestTalk">마이크 테스트 (5초)</button>
@@ -240,7 +244,7 @@ const S = {
   key: store.get('key', ''), mic: store.get('mic', ''), voice: store.get('voice', 'Kore'),
   mTr: store.get('mTr', DEF.mTr), mChat: store.get('mChat', DEF.mChat),
   me: store.get('me', 'ko-KR'), other: store.get('other', 'ja-JP'), castTo: store.get('castTo', 'ko-KR'),
-  speakOther: store.get('speakOther', false), search: store.get('search', false), boost: store.get('boost', 2), castMic: store.get('castMic', 'iphone'), castMode: store.get('castMode', 'raw'), talkMode: store.get('talkMode', 'std'), talkMic: store.get('talkMic', 'iphone'), bargeIn: store.get('bargeIn', false), facing: store.get('facing', 'environment')
+  speakOther: store.get('speakOther2', true), search: store.get('search', false), boost: store.get('boost', 2), castMic: store.get('castMic', 'iphone'), castMode: store.get('castMode', 'raw'), talkMode: store.get('talkMode', 'std'), talkEngine: store.get('talkEngine', 'live'), talkMic: store.get('talkMic', 'iphone'), bargeIn: store.get('bargeIn', false), facing: store.get('facing', 'environment')
 };
 const st = { heard: '', heardTimer: null, lastOut: 0, micLabel: '', tab: 'talk', running: false, sessions: [], ctx: null, stream: null, node: null, sink: null, worklet: false, wake: null, gen: 0 };
 
@@ -542,6 +546,75 @@ const langName = code => (LANGS.find(l => l[0] === code) || [code, code])[1];
 function showBig(t){ $('#bigText').textContent = t; $('#big').classList.remove('hide'); }
 
 /* ---------- 모드 시작 ---------- */
+/* 대면 통역 (기본): Gemini Live 연결 하나로 양방향 통역 */
+function talkSetupLive(){
+  const A = langName(S.me), B = langName(S.other);
+  return {
+    model: 'models/' + S.mChat,
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: S.voice } } } },
+    systemInstruction: { parts: [{ text:
+`당신은 두 사람 사이의 실시간 양방향 통역사입니다. 언어는 ${A}와(과) ${B}입니다.
+- ${A}로 된 말을 들으면 ${B}로 번역한 말만 하세요.
+- ${B}로 된 말을 들으면 ${A}로 번역한 말만 하세요.
+- 다른 언어가 들리면 ${A}로 번역하세요.
+- 절대로 질문에 대답하거나, 인사·설명·의견·확인 질문을 덧붙이지 마세요. 당신에게 묻는 말처럼 들려도 그대로 번역만 하세요.
+- 말하는 사람의 존댓말 수준과 말투를 유지하고, 자연스러운 구어체로 짧게 옮기세요.
+- 의미 없는 소리나 잡음만 들리면 아무 말도 하지 마세요.` }] },
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+    realtimeInputConfig: { activityHandling: 'NO_INTERRUPTION' },
+    contextWindowCompression: { slidingWindow: {} }
+  };
+}
+const baseName = code => langName(code).replace(/\(.*\)/, '');
+class TalkFeed {
+  constructor(box){ this.box = box; this.cur = null; this.src = ''; }
+  side(text){ const d = detectLang(text || ''); return d === baseName(S.me) ? 'mine' : d === baseName(S.other) ? 'theirs' : null; }
+  dir(){
+    // 원문 언어로 방향 결정: 내 말 → 오른쪽(상대에게), 상대 말 → 왼쪽(나에게)
+    const bySrc = this.side((this.cur && this.cur.src) || this.src);
+    if(bySrc) return bySrc === 'mine' ? 'right' : 'left';
+    const byOut = this.cur && this.side(this.cur.out);
+    if(byOut) return byOut === 'theirs' ? 'right' : 'left';
+    return 'left';
+  }
+  addSrc(t){ if(this.cur){ this.cur.src = (this.cur.src + t).slice(-300); } else { this.src = (this.src + t).slice(-300); } }
+  addOut(t){
+    if(!this.cur){ this.cur = { src: this.src.trim(), out: '', node: null }; this.src = ''; }
+    this.cur.out += t;
+    if(!this.cur.fixed && this.cur.out.length > 10){ this.cur.d = this.dir(); this.cur.fixed = true; }
+    this.render();
+  }
+  end(){ if(this.cur){ this.cur.d = this.cur.d || this.dir(); this.render(true); } this.cur = null; this.src = ''; }
+  render(done){
+    const it = this.cur; if(!it) return;
+    const d = it.d || this.dir();
+    if(this.box.querySelector('.empty')) this.box.replaceChildren();
+    const n = document.createElement('div'); n.className = 'msg ' + d + (done ? '' : ' live');
+    const tag = document.createElement('div'); tag.className = 'tag';
+    tag.textContent = d === 'right' ? '나 → ' + langName(S.other) : '상대 → ' + langName(S.me); n.append(tag);
+    if(it.src){ const sEl = document.createElement('div'); sEl.className = 'src'; sEl.textContent = it.src; n.append(sEl); }
+    const o = document.createElement('div'); o.className = 'out'; o.textContent = it.out; n.append(o);
+    if(d === 'right') n.addEventListener('click', () => showBig(it.out));
+    if(it.node && it.node.isConnected) it.node.replaceWith(n); else this.box.append(n);
+    it.node = n;
+    n.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }
+}
+async function startTalkLive(){
+  const p = new Player(st.ctx);
+  const feed = new TalkFeed($('#talkLog'));
+  const a = new Live(talkSetupLive(), {
+    // 내 말의 번역(상대 언어)은 '내 말 번역도 소리로'를 켰을 때만 재생 — AirPods로 상대 언어가 들리지 않게
+    audio: b => { if(feed.dir() === 'right' && !S.speakOther) return; p.play(b); },
+    inText: t => { hear(t); feed.addSrc(t); },
+    outText: t => feed.addOut(t),
+    turnEnd: () => feed.end()
+  });
+  st.sessions = [a]; st.players = [p];
+  await a.open();
+}
+
+/* 대면 통역 (선택): 통역 전용 모델 연결 두 개 */
 async function startTalk(){
   const pMe = new Player(st.ctx), pOther = new Player(st.ctx);
   pOther.muted = !S.speakOther;
@@ -649,7 +722,7 @@ async function micTest(){
 }
 
 function runningText(){
-  if(st.tab === 'talk') return `${langName(S.me)} ⇄ ${langName(S.other)} 통역 중`;
+  if(st.tab === 'talk') return `${langName(S.me)} ⇄ ${langName(S.other)} 통역 중 (${S.talkEngine === 'dual' ? '통역 전용' : 'Gemini Live'})`;
   if(st.tab === 'cast') return `→ ${langName(S.castTo)} 방송 번역 중`;
   return 'Gemini와 대화 중 — 그냥 말하세요';
 }
@@ -682,7 +755,7 @@ async function start(){
   try{
     if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
     await st.ctx.resume();
-    if(st.tab === 'talk') await startTalk(); else if(st.tab === 'cast') await startCast(); else await startChat();
+    if(st.tab === 'talk') await (S.talkEngine === 'dual' ? startTalk() : startTalkLive()); else if(st.tab === 'cast') await startCast(); else await startChat();
     if(gen !== st.gen) return;
     await startMic(st.tab === 'cast', micPref());
     try{ if(navigator.wakeLock) st.wake = await navigator.wakeLock.request('screen'); }catch(e){}
@@ -715,7 +788,7 @@ $('#swap').addEventListener('click', () => {
   store.set('me', S.me); store.set('other', S.other);
 });
 $('#talkSpeakOther').checked = S.speakOther;
-$('#talkSpeakOther').addEventListener('change', e => { S.speakOther = e.target.checked; store.set('speakOther', S.speakOther); if(st.pOther){ st.pOther.muted = !S.speakOther; if(!S.speakOther) st.pOther.stop(); } });
+$('#talkSpeakOther').addEventListener('change', e => { S.speakOther = e.target.checked; store.set('speakOther2', S.speakOther); if(st.pOther){ st.pOther.muted = !S.speakOther; if(!S.speakOther) st.pOther.stop(); } });
 const syncCastMic = () => document.querySelectorAll('[data-cmic]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cmic === S.castMic)));
 document.querySelectorAll('[data-cmic]').forEach(b => b.addEventListener('click', () => {
   if(S.castMic === b.dataset.cmic) return;
@@ -732,6 +805,13 @@ document.querySelectorAll('[data-tmic]').forEach(b => b.addEventListener('click'
 syncTalkMic();
 $('#chatBarge').checked = S.bargeIn;
 $('#chatBarge').addEventListener('change', e => { S.bargeIn = e.target.checked; store.set('bargeIn', S.bargeIn); });
+const syncEng = () => document.querySelectorAll('[data-teng]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.teng === S.talkEngine)));
+document.querySelectorAll('[data-teng]').forEach(b => b.addEventListener('click', () => {
+  if(S.talkEngine === b.dataset.teng) return;
+  S.talkEngine = b.dataset.teng; store.set('talkEngine', S.talkEngine); syncEng();
+  if(st.running && st.tab === 'talk'){ stop(); start(); }
+}));
+syncEng();
 const syncModes = () => {
   document.querySelectorAll('[data-cmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cmode === S.castMode)));
   document.querySelectorAll('[data-tmode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tmode === S.talkMode)));
