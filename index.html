@@ -38,7 +38,7 @@ button{cursor:pointer}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px 8px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
-h1 .by{display:inline-block;font-size:11px;font-weight:500;color:var(--mute);letter-spacing:0;vertical-align:middle;margin-left:4px}
+h1 .by{display:inline-block;font-size:10px;line-height:1.25;font-weight:500;color:var(--mute);letter-spacing:0;vertical-align:middle;margin-left:6px}
 h1 small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:3px;letter-spacing:0}
 .gear{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
@@ -47,7 +47,7 @@ h1 small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-t
 </style>
 <header>
   <div class="top">
-    <h1>라이브 통역 <span class="by">Code &amp; Design by mcjyb1@gmail.com 20261212</span><small id="sub">iPhone + AirPods · Gemini 4 Live</small></h1>
+    <h1>라이브 통역 <span class="by">Code &amp; Design by<br>mcjyb1@gmail.com 20261212</span><small id="sub">iPhone + AirPods · Gemini 4 Live</small></h1>
     <button class="gear" id="gear" aria-label="설정">⚙︎</button>
   </div>
   <div class="tabs" role="tablist">
@@ -714,7 +714,7 @@ async function camOn(){
     $('#camBox').classList.remove('hide'); $('#camBtn').textContent = '카메라 끄기';
     clearInterval(st.camTimer); st.camTimer = setInterval(sendFrame, 1000);
     syncCamLive();
-    if(!st.running) setStatus('카메라 켜짐 — 시작을 누르면 화면을 보며 답합니다');
+    if(!st.running && st.tab === 'chat') setStatus('카메라 켜짐 — 시작을 누르면 화면을 보며 답합니다');
   }catch(e){ setStatus('카메라를 켤 수 없습니다: ' + errText(e), true); }
 }
 function camOff(){
@@ -890,7 +890,8 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   for(const p of ['talk', 'cast', 'chat']) $('#' + p).classList.toggle('hide', p !== st.tab);
   document.body.classList.add('fixed');   // 모든 탭: 화면 고정, 내용 칸만 스크롤
-  if(st.tab === 'chat' && !st.cam) camOn();   // Gemini Live는 카메라를 켠 상태로 시작
+  if(!st.running) setStatus(S.key ? '대기 중' : '⚙︎ 설정에서 Gemini API 키를 먼저 넣어 주세요');   // 다른 탭의 안내 문구가 남지 않게
+  if(st.tab === 'chat'){ if(st.cam){ if(!st.running) setStatus('카메라 켜짐 — 시작을 누르면 화면을 보며 답합니다'); } else camOn(); }   // Gemini Live는 카메라를 켠 상태로 시작
   sync();
 }));
 $('#go').addEventListener('click', () => { st.running ? stop() : start(); });
