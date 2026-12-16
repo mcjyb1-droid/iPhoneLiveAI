@@ -29,4 +29,4 @@ iPhone + AirPods로 쓰는 실시간 통역 웹앱 (Gemini Live API)
 - `worklet.js` 마이크 소리를 16kHz PCM으로 변환
 - `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest` 홈 화면 아이콘·앱 정보
 
-Code & Design by 전영배(mcjyb@cne.go.kr)
+Code & Design by mcjyb1@mail.com 20261212

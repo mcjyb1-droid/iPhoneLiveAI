@@ -38,6 +38,7 @@ button{cursor:pointer}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px 8px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1{font-size:22px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
+h1 .by{display:inline-block;font-size:11px;font-weight:500;color:var(--mute);letter-spacing:0;vertical-align:middle;margin-left:4px}
 h1 small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:3px;letter-spacing:0}
 .gear{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
@@ -46,7 +47,7 @@ h1 small{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-t
 </style>
 <header>
   <div class="top">
-    <h1>라이브 통역<small id="sub">iPhone + AirPods · Gemini 4 Live</small></h1>
+    <h1>라이브 통역 <span class="by">Code &amp; Design by mcjyb1@mail.com 20261212</span><small id="sub">iPhone + AirPods · Gemini 4 Live</small></h1>
     <button class="gear" id="gear" aria-label="설정">⚙︎</button>
   </div>
   <div class="tabs" role="tablist">
@@ -188,7 +189,10 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
 .meter{flex:none;width:80px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--mint);transition:width .1s linear}
 .status.err{color:var(--live)}
-.heard{font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.heard{display:flex;align-items:flex-end;gap:8px;font-size:14px;line-height:1.45;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px}
+.heard b{flex:none;font-size:12px;font-weight:700;color:var(--mute);padding-bottom:1px}
+.heard .hw{flex:1;min-width:0;height:2.9em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.heard .hw span{display:block;overflow-wrap:anywhere}
 .ctl{display:flex;align-items:center;gap:10px}
 .go{flex:none;width:72px;height:72px;border-radius:50%;border:0;background:var(--main);color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 18px color-mix(in srgb,var(--main) 40%,transparent)}
 .go.on{background:var(--live);box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 50%,transparent);animation:ring 1.6s infinite}
@@ -198,7 +202,7 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
 .credit{text-align:center;font-size:12px;color:var(--mute);margin-top:10px}
 </style>
 <div class="dock">
-  <div class="heard hide" id="heard" aria-live="polite"></div>
+  <div class="heard hide" id="heard" aria-live="polite"><b>들리는 말</b><div class="hw"><span id="heardText"></span></div></div>
   <div class="status" id="status"><span class="meter"><i id="lvl"></i></span><span id="statusText">대기 중</span></div>
   <div class="ctl">
     <button class="go" id="go" aria-label="시작">시작</button>
@@ -206,7 +210,6 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
     <button class="send hide" id="chatSend">보내기</button>
     <div id="hint" style="font-size:13px;color:var(--mute)">AirPods를 연결하고 화면을 켜 둔 채 사용하세요.</div>
   </div>
-  <div class="credit">Code &amp; Design by 전영배(mcjyb@cne.go.kr)</div>
 </div>
 
 <style>
@@ -557,11 +560,11 @@ function showDetected(){
 }
 /* 지금 들리는 말 (마이크가 잘 잡는지 바로 확인) */
 function hear(t){
-  st.heard = (st.heard + t).slice(-90);
+  st.heard = (st.heard + t).slice(-160);
   const el = $('#heard'); el.classList.remove('hide');
   let note = '';
   if(st.tab === 'cast' && Date.now() - st.lastOut > 9000) note = '  ※ 번역 언어와 같은 말이면 번역하지 않습니다';
-  el.textContent = '들리는 말: ' + st.heard.trim() + note;
+  $('#heardText').textContent = st.heard.trim() + note;   // 칸이 넘치면 오래된 앞부분이 위로 잘리고 최신 내용이 보임
   clearTimeout(st.heardTimer);
   st.heardTimer = setTimeout(() => { st.heard = ''; el.classList.add('hide'); }, 5000);
 }
