@@ -208,7 +208,7 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
     <button class="go" id="go" aria-label="시작">시작</button>
     <textarea id="chatText" class="hide" rows="1" placeholder="글로 물어보기"></textarea>
     <button class="send hide" id="chatSend">보내기</button>
-    <div id="hint" style="font-size:13px;color:var(--mute)">AirPods를 연결하고 화면을 켜 둔 채 사용하세요.</div>
+    <div id="hint" style="font-size:13px;color:var(--mute)">AirPods를 연결하세요. 앱이 열려 있는 동안 화면이 꺼지지 않습니다.</div>
   </div>
 </div>
 
@@ -804,7 +804,7 @@ async function start(){
     if(st.tab === 'talk') await (S.talkEngine === 'dual' ? startTalk() : startTalkLive()); else if(st.tab === 'cast') await startCast(); else await startChat();
     if(gen !== st.gen) return;
     await startMic(st.tab === 'cast', micPref());
-    try{ if(navigator.wakeLock) st.wake = await navigator.wakeLock.request('screen'); }catch(e){}
+    keepAwake();
     st.lastOut = Date.now();
     setStatus(runningText());
   }catch(e){ if(gen === st.gen) fail(e); }
@@ -815,7 +815,6 @@ function stop(){
   for(const s of st.sessions) s.close();
   for(const p of st.players || []) p.stop();
   st.sessions = []; st.players = []; st.pOther = null; st.chatUser = null;
-  try{ st.wake && st.wake.release(); }catch(e){} st.wake = null;
   st.micLabel = ''; st.micNote = ''; st.warn = ''; st.chatPlayer = null;
   sync(); setStatus('대기 중');
 }
@@ -928,7 +927,22 @@ $('#resetModels').addEventListener('click', () => {
   S.mTr = DEF.mTr; S.mChat = DEF.mChat; $('#mTr').value = S.mTr; $('#mChat').value = S.mChat;
   store.set('mTr', S.mTr); store.set('mChat', S.mChat);
 });
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && st.running && st.ctx) st.ctx.resume(); });
+/* 화면 꺼짐 방지: 앱이 열려 있는 동안 계속 (다른 앱에 갔다 오면 다시 켬) */
+async function keepAwake(){
+  if(!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if(st.wake && !st.wake.released) return;
+  try{
+    st.wake = await navigator.wakeLock.request('screen');
+    st.wake.addEventListener('release', () => { st.wake = null; });
+  }catch(e){ st.wake = null; }   // 사용자 터치가 필요하면 다음 터치 때 다시 시도
+}
+document.addEventListener('pointerdown', keepAwake, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible') return;
+  keepAwake();
+  if(st.running && st.ctx) st.ctx.resume();
+});
+keepAwake();
 document.body.classList.add('fixed'); topHint();
 if(!S.key) setStatus('⚙︎ 설정에서 Gemini API 키를 먼저 넣어 주세요');
 sync();
