@@ -79,6 +79,8 @@ select,input[type=text],input[type=password],textarea{min-height:44px;font-size:
 .ln.live .bg{color:var(--main)}
 body.fixed #talk{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 body.fixed .face{flex:1;min-height:0}
+body.fixed #cast{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+body.fixed #castLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:4px}
 .seg button small{display:block;font-size:11px;font-weight:500;opacity:.75;margin-top:1px}
 .seg3 button,[data-teng]{min-height:52px;line-height:1.2}
 .langs2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
@@ -150,6 +152,7 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <div class="lrow"><span class="lk">입력 언어</span><span class="lv" id="castDetected">자동 인식</span></div>
       <div class="lrow"><label class="lk" for="castTo">출력 언어</label><select id="castTo"></select></div>
     </div>
+    <div id="castCfg" class="cfg">
     <div class="seg" role="group" aria-label="방송 번역 마이크">
       <button data-cmic="iphone">iPhone 마이크 (기본)</button>
       <button data-cmic="airpods">AirPods 마이크</button>
@@ -160,6 +163,7 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <button data-cmode="raw">원음<small>TV·스피커·먼 소리</small></button>
     </div>
     <button class="pill" id="micTest">마이크 테스트 — 5초 녹음 후 들려주기</button>
+    </div>
     <div class="log" id="castLog"><div class="empty">TV·강연 쪽으로 iPhone을 두고 시작하세요. 입력 언어는 자동으로 알아내고, <b>출력 언어</b>로 번역해 AirPods로 들려주며 자막이 쌓입니다. 인식이 잘 안 되면 <b>마이크 테스트</b>로 녹음된 소리를 먼저 들어 보세요.</div></div>
   </section>
 
@@ -502,13 +506,15 @@ class Feed {
   }
   render(){
     if(!this.items.length) return;
+    const bx = this.box;
+    const follow = bx.scrollHeight - bx.scrollTop - bx.clientHeight < 220;   // 맨 아래 근처일 때만 자동으로 따라감
     if(this.box.querySelector('.empty')) this.box.replaceChildren();
     const last = this.items[this.items.length - 1];
     if(last.node && last.node.isConnected){ const n = this.el(last); n.classList.toggle('live', last === this.cur); last.node.replaceWith(n); last.node = n; }
     else { last.node = this.el(last); this.box.append(last.node); }
     while(this.items.length > 120){ const x = this.items.shift(); x.node && x.node.remove(); }
-    if(this.box.scrollHeight > this.box.clientHeight + 2) this.box.scrollTo({ top: this.box.scrollHeight, behavior: 'smooth' });
-    else last.node.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    if(bx.scrollHeight > bx.clientHeight + 2){ if(follow) bx.scrollTop = bx.scrollHeight; }
+    else last.node.scrollIntoView({ block: 'end' });
   }
   addSrc(t){ this.pending += t; if(this.pending.length > 400) this.pending = this.pending.slice(-400); }
   clearSrc(){ this.pending = ''; }
@@ -765,6 +771,7 @@ function setStatus(t, err){
   if(st.running && !err && t === runningText()) t += (st.micLabel ? ' · 마이크: ' + st.micLabel + (st.micNote || '') : '') + (st.warn || ''); $('#statusText').textContent = t; $('#status').classList.toggle('err', !!err); }
 function sync(){
   $('#talkCfg').classList.toggle('hide', st.running && st.tab === 'talk');
+  $('#castCfg').classList.toggle('hide', st.running && st.tab === 'cast');
   const go = $('#go'); go.classList.toggle('on', st.running); go.textContent = st.running ? '정지' : '시작';
   go.setAttribute('aria-label', st.running ? '정지' : '시작');
   const chat = st.tab === 'chat';
@@ -879,7 +886,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
   st.tab = b.dataset.tab;
   document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
   for(const p of ['talk', 'cast', 'chat']) $('#' + p).classList.toggle('hide', p !== st.tab);
-  document.body.classList.toggle('fixed', st.tab === 'chat' || st.tab === 'talk');
+  document.body.classList.add('fixed');   // 모든 탭: 화면 고정, 내용 칸만 스크롤
   if(st.tab === 'chat' && !st.cam) camOn();   // Gemini Live는 카메라를 켠 상태로 시작
   sync();
 }));
