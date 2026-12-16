@@ -113,7 +113,7 @@ body.fixed #chatLog{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolli
       <button data-tmic="airpods">AirPods 마이크</button>
     </div>
     <div class="seg seg3" role="group" aria-label="대면 통역 마이크 모드">
-      <button data-tmode="std">표준<small>사람 목소리</small></button>
+      <button data-tmode="std">표준<small>조용한 곳 대화</small></button>
       <button data-tmode="noisy">소음 많은 곳<small>잡음 강하게 제거</small></button>
       <button data-tmode="raw">원음<small>TV·스피커·먼 소리</small></button>
     </div>
@@ -276,11 +276,12 @@ async function startMic(forBroadcast, pref){
   try{ if(navigator.audioSession) navigator.audioSession.type = 'play-and-record'; }catch(e){}
   if(!st.ctx) st.ctx = new (window.AudioContext || window.webkitAudioContext)();
   await st.ctx.resume();
-  // 마이크 모드: 표준(음성 처리) / 소음 많은 곳(음성 처리 + 대역 제한 + 압축) / 원음(처리 끔 + 압축·증폭)
-  const mode = st.tab === 'cast' ? S.castMode : st.tab === 'talk' ? S.talkMode : 'std';
-  const audio = mode === 'raw'
-    ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-    : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  // 통역·방송: iPhone 통화용 음성 처리(에코 제거)는 Safari에서 녹음이 끊길 수 있어 끄고,
+  // 마이크 모드별 잡음·음량 처리는 아래 처리 사슬에서 직접 함. Gemini Live 대화만 iPhone 음성 처리 사용.
+  const mode = st.tab === 'cast' ? S.castMode : st.tab === 'talk' ? S.talkMode : 'chat';
+  const audio = mode === 'chat'
+    ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   st.micNote = '';
   if(pref){
     // 방송·대면 통역: 기본은 iPhone 마이크(주변 소리·상대 목소리), 선택 시 AirPods
@@ -342,14 +343,23 @@ async function startMic(forBroadcast, pref){
   st.chain = []; st.makeup = null;
   let head = src;
   const link = n => { head.connect(n); head = n; st.chain.push(n); };
-  if(mode !== 'std'){
-    const hp = st.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = mode === 'noisy' ? 200 : 90; link(hp);
-    if(mode === 'noisy'){ const lp = st.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; link(lp); }
+  if(mode !== 'chat'){
+    // 표준: 사람 목소리 대역 / 소음 많은 곳: 좁은 목소리 대역 + 강한 압축 / 원음: 넓은 대역 + 증폭
+    const P = {
+      std:   { hp: 110, lp: 8000, th: -38, ratio: 4, mk: 2 },
+      noisy: { hp: 220, lp: 5500, th: -30, ratio: 7, mk: 1.8 },
+      raw:   { hp: 80,  lp: 0,    th: -42, ratio: 5, mk: S.boost }
+    }[mode] || { hp: 110, lp: 8000, th: -38, ratio: 4, mk: 2 };
+    const hp = st.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = P.hp; link(hp);
+    if(P.lp){ const lp = st.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = P.lp; link(lp); }
     const comp = st.ctx.createDynamicsCompressor();
-    comp.threshold.value = mode === 'raw' ? -42 : -34; comp.knee.value = 18; comp.ratio.value = 5;
+    comp.threshold.value = P.th; comp.knee.value = 18; comp.ratio.value = P.ratio;
     comp.attack.value = 0.004; comp.release.value = 0.25; link(comp);
-    const mk = st.ctx.createGain(); mk.gain.value = mode === 'raw' ? S.boost : 1.6; link(mk);
+    const mk = st.ctx.createGain(); mk.gain.value = P.mk; link(mk);
     if(mode === 'raw') st.makeup = mk;
+    // 마지막 리미터: 큰 소리가 찌그러지지 않게 상한을 막음
+    const lim = st.ctx.createDynamicsCompressor();
+    lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1; link(lim);
   }
   head.connect(st.node); st.node.connect(st.sink);
   const track = st.stream.getAudioTracks()[0];
@@ -632,7 +642,7 @@ async function micTest(){
     const src = st.ctx.createBufferSource(); src.buffer = buf; src.connect(st.ctx.destination);
     src.onended = () => { try{ if(navigator.audioSession) navigator.audioSession.type = 'auto'; }catch(e){} };
     src.start(st.ctx.currentTime + 0.05);
-    const loud = peak < 0.05 ? '매우 작음 → 원음 모드로 바꾸거나 iPhone을 가까이' : peak > 0.97 ? '너무 큼 → 원음 모드라면 ⚙︎에서 증폭을 낮추세요' : '적당함';
+    const loud = peak < 0.05 ? '매우 작음 → 원음 모드로 바꾸거나 iPhone을 가까이' : peak > 0.98 ? '큼 (잘 들리면 그대로 써도 됩니다)' : '적당함';
     setStatus(`녹음한 소리를 재생합니다 · 크기: ${loud}`);
   }catch(e){ setStatus(errText(e), true); }
   finally{ st.testSink = null; stopMic(); btn.disabled = false; }
